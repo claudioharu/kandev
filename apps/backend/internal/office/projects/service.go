@@ -24,9 +24,15 @@ type Repository interface {
 
 // ProjectService provides project CRUD business logic.
 type ProjectService struct {
-	repo     Repository
-	logger   *logger.Logger
-	activity shared.ActivityLogger
+	repo             Repository
+	logger           *logger.Logger
+	activity         shared.ActivityLogger
+	executorProfiles shared.ExecutorProfileValidator
+}
+
+// SetExecutorProfileValidator wires the check for selected executor profiles.
+func (s *ProjectService) SetExecutorProfileValidator(validator shared.ExecutorProfileValidator) {
+	s.executorProfiles = validator
 }
 
 // NewProjectService creates a new ProjectService.
@@ -41,6 +47,9 @@ func NewProjectService(repo Repository, log *logger.Logger, activity shared.Acti
 // CreateProject validates and creates a new project in the DB.
 func (s *ProjectService) CreateProject(ctx context.Context, project *Project) error {
 	if err := s.validateProject(project); err != nil {
+		return err
+	}
+	if err := shared.ValidateExecutorPreference(ctx, s.executorProfiles, project.ExecutorConfig); err != nil {
 		return err
 	}
 	if project.Status == "" {
@@ -79,6 +88,9 @@ func (s *ProjectService) ListProjectsWithCounts(ctx context.Context, wsID string
 // UpdateProject validates and updates a project in the DB.
 func (s *ProjectService) UpdateProject(ctx context.Context, project *Project) error {
 	if err := s.validateProject(project); err != nil {
+		return err
+	}
+	if err := s.validateExecutorConfigChange(ctx, project); err != nil {
 		return err
 	}
 	if err := s.repo.UpdateProject(ctx, project); err != nil {
@@ -130,6 +142,20 @@ func (s *ProjectService) ListProjectsWithCountsFromConfig(
 	ctx context.Context, workspaceID string,
 ) ([]*ProjectWithCounts, error) {
 	return s.repo.ListProjectsWithCounts(ctx, workspaceID)
+}
+
+// validateExecutorConfigChange checks a new executor selection. An unchanged one
+// is accepted, so a deleted profile does not block unrelated edits.
+func (s *ProjectService) validateExecutorConfigChange(ctx context.Context, project *Project) error {
+	invalid := shared.ValidateExecutorPreference(ctx, s.executorProfiles, project.ExecutorConfig)
+	if invalid == nil {
+		return nil
+	}
+	stored, err := s.repo.GetProject(ctx, project.ID)
+	if err == nil && stored.ExecutorConfig == project.ExecutorConfig {
+		return nil
+	}
+	return invalid
 }
 
 func (s *ProjectService) validateProject(project *Project) error {

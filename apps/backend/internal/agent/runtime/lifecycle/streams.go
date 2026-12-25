@@ -88,6 +88,7 @@ type StreamManager struct {
 	mcpIdentityScoper MCPIdentityScoper
 	// mcpPrincipalScoper attaches the trusted task/session/surface principal.
 	mcpPrincipalScoper MCPPrincipalScoper
+	officeAPIRelay     OfficeAPIRelay
 	// stopCh is the Manager-owned shutdown signal. The retry/backoff and
 	// connected `<-ws.Done() / <-stop>` select read from it so they drain on
 	// Manager.Stop. May be nil when isolated tests don't care about external

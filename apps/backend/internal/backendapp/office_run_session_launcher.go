@@ -28,6 +28,8 @@ type officeRunSessionLauncher struct {
 	recovery runtimeapi.RunOwnerRecovery
 	resolver *runtimeapi.ProfileExecutionResolver
 	logger   *logger.Logger
+	// executorProfiles is nil when no launch can name an executor profile.
+	executorProfiles executorProfileLauncher
 }
 
 var _ officeservice.RunSessionLauncher = (*officeRunSessionLauncher)(nil)
@@ -132,24 +134,25 @@ func (l *officeRunSessionLauncher) StartRunSession(
 		Attempt:        attempt,
 		AgentProfileID: agent.ID,
 	}
-	request := &runtimeapi.LaunchRequest{
-		WorkspaceID:          agent.WorkspaceID,
-		AgentProfileID:       agent.ID,
-		ExecutionProfileID:   executionProfileID,
-		StartAgent:           true,
-		TaskDescription:      launch.Prompt,
-		Env:                  env,
-		AdditionalSkillSlugs: append([]string(nil), launch.AdditionalSkillSlugs...),
-		ExecutorType:         launch.ExecutorID,
-		McpMode:              "office",
-		Owner:                owner,
-		OwnerAdmission:       l,
-		Metadata: map[string]interface{}{
-			"office_run_id":         run.ID,
-			"office_run_session_id": session.ID,
-			"office_run_attempt":    attempt,
-		},
+	request, err := l.baseLaunchRequest(ctx, agent, launch, env)
+	if err != nil {
+		_, _ = l.repo.FinishRunSession(context.WithoutCancel(ctx), session.ID, models.RunSessionStateFailed, err.Error())
+		return officeservice.RunSessionLaunch{}, fmt.Errorf("start run session: %w", err)
 	}
+	request.AgentProfileID = agent.ID
+	request.ExecutionProfileID = executionProfileID
+	request.StartAgent = true
+	request.TaskDescription = launch.Prompt
+	request.AdditionalSkillSlugs = append([]string(nil), launch.AdditionalSkillSlugs...)
+	request.McpMode = "office"
+	request.Owner = owner
+	request.OwnerAdmission = l
+	if request.Metadata == nil {
+		request.Metadata = map[string]interface{}{}
+	}
+	request.Metadata["office_run_id"] = run.ID
+	request.Metadata["office_run_session_id"] = session.ID
+	request.Metadata["office_run_attempt"] = attempt
 	if route != nil {
 		request.ModelOverride = route.Model
 		request.RouteOverride = &runtimeapi.RouteOverride{
@@ -164,7 +167,7 @@ func (l *officeRunSessionLauncher) StartRunSession(
 	}
 	ref, err := l.runtime.Launch(ctx, runtimeapi.LaunchSpec{
 		AgentProfileID: agent.ID,
-		ExecutorID:     launch.ExecutorID,
+		ExecutorID:     request.ExecutorType,
 		Prompt:         launch.Prompt,
 		McpMode:        "office",
 		Metadata:       map[string]any{"launch_request": request},

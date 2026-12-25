@@ -66,6 +66,7 @@ type CreateInstanceRequest struct {
 	ID                         string              `json:"id,omitempty"`
 	ScopedMCPRoutes            bool                `json:"scoped_mcp_routes,omitempty"`
 	ScopedInstanceAuth         bool                `json:"scoped_instance_auth,omitempty"`
+	OfficeAPIRelay             bool                `json:"office_api_relay,omitempty"`
 	WorkspacePath              string              `json:"workspace_path"`
 	AgentCommand               string              `json:"agent_command,omitempty"`
 	Protocol                   string              `json:"protocol,omitempty"` // Protocol adapter to use (currently "acp")

@@ -365,6 +365,9 @@ func (a *Actions) CreateProject(
 	if a.deps.Projects == nil {
 		return nil, fmt.Errorf("%w: projects", ErrRuntimeDependencyMissing)
 	}
+	if err := rejectAgentSelectedProfile(input.ExecutorConfig, ""); err != nil {
+		return nil, err
+	}
 	leadAgentProfileID, err := a.validateProjectLead(ctx, runCtx.WorkspaceID, input.LeadAgentProfileID)
 	if err != nil {
 		return nil, err
@@ -631,6 +634,9 @@ func (a *Actions) CreateAgent(
 	if _, err := shared.ParsePermissionOverrides(input.Permissions); err != nil {
 		return nil, fmt.Errorf("%w: %w", shared.ErrForbidden, err)
 	}
+	if err := rejectAgentSelectedProfile(input.ExecutorPreference, ""); err != nil {
+		return nil, err
+	}
 	reportsTo := input.ReportsTo
 	if reportsTo == "" {
 		reportsTo = runCtx.AgentID
@@ -871,6 +877,9 @@ func (a *Actions) ModifyAgent(
 	}
 	updated := *agent
 	applyAgentPatch(&updated, input)
+	if err := rejectAgentSelectedProfile(updated.ExecutorPreference, agent.ExecutorPreference); err != nil {
+		return nil, err
+	}
 	if err := checkTaskUpdateGrant(runCtx.Capabilities, FromAgent(agent), FromAgent(&updated)); err != nil {
 		return nil, err
 	}
@@ -914,6 +923,15 @@ func approvalPayload(runCtx RunContext, input RequestApprovalInput) (string, err
 		return "", err
 	}
 	return string(body), nil
+}
+
+// rejectAgentSelectedProfile refuses an executor profile that an agent names,
+// unless it is the preference already in place.
+func rejectAgentSelectedProfile(requested, current string) error {
+	if requested != current && shared.SelectsExecutorProfile(requested) {
+		return shared.ErrExecutorProfileByAgent
+	}
+	return nil
 }
 
 func applyAgentPatch(agent *models.AgentInstance, input ModifyAgentInput) {

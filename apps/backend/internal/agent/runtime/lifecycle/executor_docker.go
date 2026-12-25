@@ -896,6 +896,7 @@ func buildReconnectCreateInstanceRequest(req *ExecutorCreateRequest, instanceID 
 		AssumeMcpSse:               assumeMcpSse,
 		AssumeMcpHttp:              assumeMcpHttp,
 		McpMode:                    req.McpMode,
+		OfficeAPIRelay:             needsOfficeAPIRelay(req.McpMode, req.ExecutorType),
 		PromptSuggestions:          req.PromptSuggestions,
 		CopilotNativeSessionEvents: req.CopilotNativeSessionEvents,
 		SessionNotices:             req.SessionNotices,

@@ -4,48 +4,25 @@ import { useState, useCallback } from "react";
 import { Button } from "@kandev/ui/button";
 import { Input } from "@kandev/ui/input";
 import { Label } from "@kandev/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@kandev/ui/select";
 import { IconDeviceFloppy } from "@tabler/icons-react";
 import { toast } from "@/lib/toast/sonner";
 import { updateProject } from "@/lib/api/domains/office-api";
 import { useAppStore } from "@/components/state-provider";
 import type { Project } from "@/lib/state/slices/office/types";
 import { useTranslation } from "react-i18next";
+import { OfficeExecutorField } from "@/components/office/office-executor-field";
+import {
+  buildExecutorPreference,
+  isExecutorSelectionComplete,
+  readExecutorSelection,
+  type OfficeExecutorSelection,
+} from "@/components/office/office-executor-options";
+
+const LOCAL_DOCKER = "local_docker";
 
 type ProjectExecutorSectionProps = {
   project: Project;
 };
-
-function ExecutorTypeSelect({ value, onChange }: { value: string; onChange: (v: string) => void }) {
-  const { t } = useTranslation();
-  return (
-    <div className="space-y-1">
-      <Label className="text-xs">{t("office:type")}</Label>
-      <Select value={value || "inherit"} onValueChange={(v) => onChange(v === "inherit" ? "" : v)}>
-        <SelectTrigger className="cursor-pointer">
-          <SelectValue placeholder={t("office:inheritFromWorkspace")} />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value="inherit" className="cursor-pointer">
-            {t("office:inheritFromWorkspace")}
-          </SelectItem>
-          <SelectItem value="local_pc" className="cursor-pointer">
-            {t("office:localStandalone")}
-          </SelectItem>
-          <SelectItem value="local_docker" className="cursor-pointer">
-            {t("office:localDocker")}
-          </SelectItem>
-          <SelectItem value="sprites" className="cursor-pointer">
-            {t("office:spritesRemoteSandbox")}
-          </SelectItem>
-          <SelectItem value="remote_docker" className="cursor-pointer">
-            {t("office:remoteDocker")}
-          </SelectItem>
-        </SelectContent>
-      </Select>
-    </div>
-  );
-}
 
 function ContainerFields({
   image,
@@ -97,20 +74,20 @@ function ContainerFields({
   );
 }
 
-function buildConfig(input: {
-  executorType: string;
-  image: string;
-  memoryMb: string;
-  cpuCores: string;
-  isContainer: boolean;
-}): Record<string, unknown> {
-  const config: Record<string, unknown> = {};
-  if (input.executorType) config.type = input.executorType;
-  if (input.image) config.image = input.image;
-  if (input.isContainer && (input.memoryMb || input.cpuCores)) {
+type ContainerSettings = { image: string; memoryMb: string; cpuCores: string };
+
+// The executor profile owns these settings for Remote Docker.
+function buildConfig(
+  executor: OfficeExecutorSelection,
+  container: ContainerSettings,
+): Record<string, unknown> {
+  const config: Record<string, unknown> = { ...buildExecutorPreference(executor) };
+  if (executor.type !== LOCAL_DOCKER) return config;
+  if (container.image) config.image = container.image;
+  if (container.memoryMb || container.cpuCores) {
     const limits: Record<string, number> = {};
-    if (input.memoryMb) limits.memory_mb = parseInt(input.memoryMb, 10);
-    if (input.cpuCores) limits.cpu_cores = parseInt(input.cpuCores, 10);
+    if (container.memoryMb) limits.memory_mb = parseInt(container.memoryMb, 10);
+    if (container.cpuCores) limits.cpu_cores = parseInt(container.cpuCores, 10);
     config.resource_limits = limits;
   }
   return config;
@@ -121,7 +98,7 @@ export function ProjectExecutorSection({ project }: ProjectExecutorSectionProps)
   const updateProjectStore = useAppStore((s) => s.updateProject);
   const config = project.executorConfig ?? {};
 
-  const [executorType, setExecutorType] = useState((config.type as string) ?? "");
+  const [executor, setExecutor] = useState(() => readExecutorSelection(config));
   const [image, setImage] = useState((config.image as string) ?? "");
   const [memoryMb, setMemoryMb] = useState(
     String((config.resource_limits as Record<string, number>)?.memory_mb ?? ""),
@@ -132,12 +109,10 @@ export function ProjectExecutorSection({ project }: ProjectExecutorSectionProps)
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
 
-  const isContainer = executorType === "local_docker" || executorType === "remote_docker";
-
   const handleSave = useCallback(async () => {
     setSaving(true);
     try {
-      const newConfig = buildConfig({ executorType, image, memoryMb, cpuCores, isContainer });
+      const newConfig = buildConfig(executor, { image, memoryMb, cpuCores });
       await updateProject(project.id, { executorConfig: newConfig });
       updateProjectStore(project.workspaceId, project.id, { executorConfig: newConfig });
       setDirty(false);
@@ -149,16 +124,7 @@ export function ProjectExecutorSection({ project }: ProjectExecutorSectionProps)
     } finally {
       setSaving(false);
     }
-  }, [
-    executorType,
-    image,
-    memoryMb,
-    cpuCores,
-    isContainer,
-    project.id,
-    updateProjectStore,
-    project.workspaceId,
-  ]);
+  }, [executor, image, memoryMb, cpuCores, project.id, updateProjectStore, project.workspaceId]);
 
   return (
     <div className="space-y-3">
@@ -174,7 +140,7 @@ export function ProjectExecutorSection({ project }: ProjectExecutorSectionProps)
             size="sm"
             variant="outline"
             onClick={handleSave}
-            disabled={saving}
+            disabled={saving || !isExecutorSelectionComplete(executor)}
             className="cursor-pointer"
           >
             <IconDeviceFloppy className="h-3.5 w-3.5 mr-1" />
@@ -184,14 +150,16 @@ export function ProjectExecutorSection({ project }: ProjectExecutorSectionProps)
       </div>
 
       <div className="space-y-3">
-        <ExecutorTypeSelect
-          value={executorType}
-          onChange={(v) => {
-            setExecutorType(v);
+        <OfficeExecutorField
+          label={t("office:type")}
+          inheritLabel={t("office:inheritFromWorkspace")}
+          selection={executor}
+          onChange={(selection) => {
+            setExecutor(selection);
             setDirty(true);
           }}
         />
-        {isContainer && (
+        {executor.type === LOCAL_DOCKER && (
           <ContainerFields
             image={image}
             memoryMb={memoryMb}

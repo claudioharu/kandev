@@ -118,6 +118,12 @@ type AgentService struct {
 	knownProvidersFn   func() []routing.ProviderID
 	profileStore       ProfileStore
 	eventBus           bus.EventBus
+	executorProfiles   shared.ExecutorProfileValidator
+}
+
+// SetExecutorProfileValidator wires the check for selected executor profiles.
+func (s *AgentService) SetExecutorProfileValidator(validator shared.ExecutorProfileValidator) {
+	s.executorProfiles = validator
 }
 
 // SetEventBus wires workspace-scoped agent identity events.
@@ -310,6 +316,9 @@ func (s *AgentService) CreateAgentInstance(ctx context.Context, agent *models.Ag
 	if err := s.validateAgentCreate(ctx, agent); err != nil {
 		return err
 	}
+	if err := shared.ValidateExecutorPreference(ctx, s.executorProfiles, agent.ExecutorPreference); err != nil {
+		return err
+	}
 	s.prepareAgentDefaults(agent)
 	s.seedDefaultSkills(ctx, agent)
 	if err := s.persistAgent(ctx, agent); err != nil {
@@ -329,6 +338,12 @@ func (s *AgentService) CreateAgentInstanceWithCaller(
 	reason string,
 ) error {
 	if err := s.validateAgentCreate(ctx, agent); err != nil {
+		return err
+	}
+	if callerAgent != nil && shared.SelectsExecutorProfile(agent.ExecutorPreference) {
+		return shared.ErrExecutorProfileByAgent
+	}
+	if err := shared.ValidateExecutorPreference(ctx, s.executorProfiles, agent.ExecutorPreference); err != nil {
 		return err
 	}
 	inheritCallerExecutorPreference(agent, callerAgent)
@@ -709,6 +724,9 @@ func (s *AgentService) UpdateAgentInstance(ctx context.Context, agent *models.Ag
 	if err := s.validateAgentUpdate(ctx, agent); err != nil {
 		return err
 	}
+	if err := s.validateExecutorPreferenceChange(ctx, agent); err != nil {
+		return err
+	}
 	if err := s.repo.UpdateAgentInstance(ctx, agent); err != nil {
 		return fmt.Errorf("update agent: %w", err)
 	}
@@ -723,6 +741,9 @@ func (s *AgentService) UpdateAgentInstancePatch(
 	ctx context.Context, agent *models.AgentInstance, expectedPermissions *string,
 ) error {
 	if err := s.validateAgentUpdate(ctx, agent); err != nil {
+		return err
+	}
+	if err := s.validateExecutorPreferenceChange(ctx, agent); err != nil {
 		return err
 	}
 	if err := s.repo.UpdateAgentInstancePatch(ctx, agent, expectedPermissions); err != nil {
@@ -964,6 +985,20 @@ func (s *AgentService) validateAgentUpdate(ctx context.Context, agent *models.Ag
 		return s.validateReportsTo(ctx, agent)
 	}
 	return nil
+}
+
+// validateExecutorPreferenceChange checks a new executor selection. An unchanged
+// one is accepted, so a deleted profile does not block unrelated edits.
+func (s *AgentService) validateExecutorPreferenceChange(ctx context.Context, agent *models.AgentInstance) error {
+	invalid := shared.ValidateExecutorPreference(ctx, s.executorProfiles, agent.ExecutorPreference)
+	if invalid == nil {
+		return nil
+	}
+	stored, err := s.repo.GetAgentInstance(ctx, agent.ID)
+	if err == nil && stored.ExecutorPreference == agent.ExecutorPreference {
+		return nil
+	}
+	return invalid
 }
 
 // countAgentsByRoleInWorkspace counts agents with a role within a workspace,

@@ -201,6 +201,10 @@ func (h *Handler) createAgent(c *gin.Context) {
 			c.JSON(status, gin.H{"error": err.Error(), "code": code})
 			return
 		}
+		if errors.Is(err, shared.ErrExecutorProfileByAgent) {
+			c.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
+			return
+		}
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
@@ -238,6 +242,11 @@ func (h *Handler) updateAgent(c *gin.Context) {
 		if err := checkNoEscalation(c, *req.Permissions); err != nil {
 			return
 		}
+	}
+	if req.ExecutorPreference != nil && agentCallerFromCtx(c) != nil &&
+		*req.ExecutorPreference != agent.ExecutorPreference && shared.SelectsExecutorProfile(*req.ExecutorPreference) {
+		c.JSON(http.StatusForbidden, gin.H{"error": shared.ErrExecutorProfileByAgent.Error()})
+		return
 	}
 	var expectedPermissions *string
 	if req.Permissions != nil {
@@ -384,6 +393,8 @@ func agentValidationErrorCode(err error) string {
 		return "agent_reports_to_self"
 	case errors.Is(err, ErrAgentReportsToCycle):
 		return "agent_reports_to_cycle"
+	case errors.Is(err, shared.ErrExecutorPreferenceInvalid):
+		return "executor_preference_invalid"
 	default:
 		return ""
 	}

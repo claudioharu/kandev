@@ -511,6 +511,8 @@ export type OnboardingCompletePayload = {
     economy?: string;
   };
   executorPreference: string;
+  /** Required when `executorPreference` is `remote_docker`. */
+  executorProfileId?: string;
   taskTitle?: string;
   taskDescription?: string;
   /**

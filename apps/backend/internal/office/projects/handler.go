@@ -1,10 +1,12 @@
 package projects
 
 import (
+	"errors"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
 	"github.com/kandev/kandev/internal/office/models"
+	"github.com/kandev/kandev/internal/office/shared"
 )
 
 // Handler provides HTTP handlers for project routes.
@@ -58,8 +60,12 @@ func (h *Handler) createProject(c *gin.Context) {
 		Repositories:       reposJSON,
 		ExecutorConfig:     req.ExecutorConfig,
 	}
+	if err := h.rejectAgentSelectedProfile(c, req.ExecutorConfig, ""); err != nil {
+		c.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
+		return
+	}
 	if err := h.svc.CreateProject(c.Request.Context(), project); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		c.JSON(projectWriteStatus(err), gin.H{"error": err.Error()})
 		return
 	}
 	c.JSON(http.StatusCreated, ProjectResponse{Project: project})
@@ -93,13 +99,34 @@ func (h *Handler) doUpdateProject(c *gin.Context) (*Project, int, error) {
 	if err := c.ShouldBindJSON(&req); err != nil {
 		return nil, http.StatusBadRequest, err
 	}
+	if req.ExecutorConfig != nil {
+		if err := h.rejectAgentSelectedProfile(c, *req.ExecutorConfig, project.ExecutorConfig); err != nil {
+			return nil, http.StatusForbidden, err
+		}
+	}
 	if err := applyProjectUpdates(project, &req); err != nil {
 		return nil, http.StatusBadRequest, err
 	}
 	if err := h.svc.UpdateProject(ctx, project); err != nil {
-		return nil, http.StatusInternalServerError, err
+		return nil, projectWriteStatus(err), err
 	}
 	return project, http.StatusOK, nil
+}
+
+// rejectAgentSelectedProfile refuses an executor profile that an authenticated
+// agent names. A request without an agent caller comes from a person.
+func (h *Handler) rejectAgentSelectedProfile(c *gin.Context, requested, current string) error {
+	if _, isAgent := c.Get("agent_caller"); isAgent && requested != current && shared.SelectsExecutorProfile(requested) {
+		return shared.ErrExecutorProfileByAgent
+	}
+	return nil
+}
+
+func projectWriteStatus(err error) int {
+	if errors.Is(err, shared.ErrExecutorPreferenceInvalid) {
+		return http.StatusBadRequest
+	}
+	return http.StatusInternalServerError
 }
 
 func (h *Handler) deleteProject(c *gin.Context) {

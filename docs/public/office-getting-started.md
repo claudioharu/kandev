@@ -53,6 +53,8 @@ Give the coordinator a name, select its agent profile, choose its executor prefe
 
 Use a local executor for a simple first evaluation when the required tools and files are available locally. Remote or container execution needs its own configured environment; choosing an executor type does not install dependencies or supply credentials.
 
+To run the coordinator on another machine, choose **Remote Docker** and select a shared profile. If the option is disabled, create the profile in **Settings > Executors** first. See [Use Remote Docker with Office](executors.md#use-remote-docker-with-office).
+
 ## 5. Give it a bounded first task
 
 The wizard pre-fills **Setup Workspace**. Its description asks the coordinator to inspect repositories, create projects and an agent team, propose next steps, and wait for human approval before follow-up work. Replace the example `https://github.com/org/repo` with your repository URLs and edit the scope before launching.

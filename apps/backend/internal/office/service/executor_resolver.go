@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+
+	"github.com/kandev/kandev/internal/office/shared"
 )
 
 // ExecutorConfig represents resolved executor configuration.
@@ -13,6 +15,11 @@ type ExecutorConfig struct {
 	ResourceLimits   string `json:"resource_limits,omitempty"`
 	EnvironmentID    string `json:"environment_id,omitempty"`
 	WorktreeStrategy string `json:"worktree_strategy,omitempty"`
+	// ExecutorProfileID selects the host and credentials for remote Docker.
+	ExecutorProfileID string `json:"executor_profile_id,omitempty"`
+	// LaunchExecutorID is the executor reference passed to the launch: the
+	// profile's parent executor, or the type for a local executor.
+	LaunchExecutorID string `json:"-"`
 }
 
 // IsEmpty returns true if the config has no executor type set.
@@ -104,4 +111,20 @@ func parseExecutorConfig(raw string) ExecutorConfig {
 		return ExecutorConfig{}
 	}
 	return cfg
+}
+
+// resolveLaunchExecutor sets the executor reference for a launch. A profile that
+// is no longer eligible fails the launch, because a local fallback would run the
+// agent on the backend host.
+func (s *Service) resolveLaunchExecutor(ctx context.Context, cfg *ExecutorConfig) error {
+	if cfg.Type != shared.ExecutorTypeRemoteDocker {
+		cfg.LaunchExecutorID, cfg.ExecutorProfileID = cfg.Type, ""
+		return nil
+	}
+	executorID, err := shared.ResolveRemoteDockerExecutor(ctx, s.executorProfiles, cfg.ExecutorProfileID)
+	if err != nil {
+		return fmt.Errorf("resolve remote Docker executor: %w", err)
+	}
+	cfg.LaunchExecutorID = executorID
+	return nil
 }

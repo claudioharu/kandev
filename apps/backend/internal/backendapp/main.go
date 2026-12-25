@@ -2114,7 +2114,10 @@ func newRunProcessorService(
 		AgentctlBinaryPath: agentctlBinaryPath,
 		EventBus:           eventBus,
 	})
-	svc.SetRunSessionLauncher(newOfficeRunSessionLauncher(repos.Office, runtimeBackend, services.DynamicProfileResolver, log))
+	runSessionLauncher := newOfficeRunSessionLauncher(repos.Office, runtimeBackend, services.DynamicProfileResolver, log)
+	runSessionLauncher.executorProfiles = orchestratorSvc
+	svc.SetRunSessionLauncher(runSessionLauncher)
+	svc.SetExecutorProfileValidator(officeExecutorProfileValidator{store: repos.Task})
 	if repos.Office != nil {
 		orchestratorSvc.SetAdmittedExecutionSource(&officeRunCapacitySource{runs: repos.Office, grades: services.DynamicProfileResolver})
 	}
@@ -3124,6 +3127,8 @@ func buildOfficeFeatureServices(
 	agentSvc := officeagents.NewAgentService(repo, log, activity)
 	agentSvc.SetEventBus(eventBus)
 	agentSvc.SetProfileStore(settingsRepo)
+	executorProfiles := officeExecutorProfileValidator{store: taskRepo}
+	agentSvc.SetExecutorProfileValidator(executorProfiles)
 	agentSvc.SetAuth(newAgentAuth(jwtSigningKey, log))
 	if services.Office != nil {
 		services.Office.SetAgentTokenMinter(agentSvc)
@@ -3131,6 +3136,7 @@ func buildOfficeFeatureServices(
 	skillSvc := officeskills.NewSkillService(repo, log, activity, agentSvc, cfgLoader)
 	skillSvc.SetUserSkillDirResolver(makeUserSkillDirResolver(agentRegistry))
 	projectSvc := officeprojects.NewProjectService(repo, log, activity)
+	projectSvc.SetExecutorProfileValidator(executorProfiles)
 	costSvc := officecosts.NewCostService(repo, log, activity, agentSvc, agentSvc)
 	// Office service delegates budget evaluation (pre-execution + post-event)
 	// to the costs feature — the only place that owns CRUD for budget policies.
@@ -3191,6 +3197,7 @@ func buildOfficeFeatureServices(
 		&configSyncerAdapter{svc: configSvc},
 	)
 	onboardingSvc.SetCoordinatorRoutineInstaller(routineSvc)
+	onboardingSvc.SetExecutorProfileValidator(executorProfiles)
 	schedulerSvc := officescheduler.NewSchedulerService(repo, log, services.Office)
 	if services.Office != nil {
 		services.Office.SetDeferredAssignmentQueue(schedulerSvc)

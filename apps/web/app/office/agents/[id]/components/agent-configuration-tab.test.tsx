@@ -330,3 +330,89 @@ describe("AgentConfigurationTab CEO hierarchy", () => {
     expect((reportsTo as HTMLButtonElement).disabled).toBe(true);
   });
 });
+
+const REMOTE_PREFERENCE = { type: "remote_docker", executor_profile_id: "remote-1" };
+
+function renderRemoteConfigTab(profiles: Array<{ id: string; name: string }>) {
+  const agent = { ...baseAgent, executorPreference: REMOTE_PREFERENCE } as AgentProfile;
+  return render(
+    <StateProvider
+      initialState={{
+        workspaces: { activeId: WORKSPACE_ID, items: [] },
+        office: {
+          ...defaultOfficeState.office,
+          agentProfilesByWorkspaceId: { [WORKSPACE_ID]: [agent] },
+        },
+        agentProfiles: { items: [PROFILE_OPTION], version: 0, orderByAgent: {} },
+        executors: {
+          items: [
+            {
+              id: "executor-1",
+              name: "Remote",
+              type: "remote_docker",
+              status: "active",
+              is_system: false,
+              created_at: AGENT_TIMESTAMP,
+              updated_at: AGENT_TIMESTAMP,
+              profiles: profiles.map((profile) => ({
+                ...profile,
+                executor_id: "executor-1",
+                prepare_script: "",
+                cleanup_script: "",
+                created_at: AGENT_TIMESTAMP,
+                updated_at: AGENT_TIMESTAMP,
+              })),
+            },
+          ],
+        },
+      }}
+    >
+      <AgentConfigurationTab agent={agent} />
+    </StateProvider>,
+  );
+}
+
+describe("AgentConfigurationTab remote Docker profile", () => {
+  // @covers AC-OFFICE-REMOTE-DOCKER-001.4
+  // @covers AC-OFFICE-REMOTE-DOCKER-001.5
+  it("restores the profile name and keeps the pair on an unrelated edit", async () => {
+    renderRemoteConfigTab([{ id: "remote-1", name: "Build host" }]);
+
+    expect(screen.getByTestId("office-executor-profile").textContent).toContain("Build host");
+
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Renamed" } });
+    fireEvent.click(screen.getByRole("button", { name: SAVE_BUTTON }));
+    await waitFor(() => {
+      expect(updateAgentProfile).toHaveBeenCalledWith(
+        baseAgent.id,
+        expect.objectContaining({ executorPreference: REMOTE_PREFERENCE }),
+      );
+    });
+  });
+
+  // @covers AC-OFFICE-REMOTE-DOCKER-001.5
+  it("shows a deleted profile as unavailable without replacing it", async () => {
+    renderRemoteConfigTab([{ id: "remote-2", name: "Other host" }]);
+
+    expect(
+      await screen.findByText("This Remote Docker profile is no longer available."),
+    ).toBeTruthy();
+    expect(screen.getByTestId("office-executor-profile").textContent).not.toContain("Other host");
+  });
+
+  // @covers AC-OFFICE-REMOTE-DOCKER-001.4
+  it("clears the stored preference when Inherit is selected", async () => {
+    renderRemoteConfigTab([{ id: "remote-1", name: "Build host" }]);
+
+    fireEvent.click(screen.getByTestId("office-executor-type"));
+    fireEvent.click(await screen.findByRole("option", { name: "Inherit" }));
+    fireEvent.click(screen.getByRole("button", { name: SAVE_BUTTON }));
+
+    await waitFor(() => {
+      expect(updateAgentProfile).toHaveBeenCalledWith(
+        baseAgent.id,
+        expect.objectContaining({ executorPreference: {} }),
+      );
+    });
+  });
+});

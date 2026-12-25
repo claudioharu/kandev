@@ -17,6 +17,12 @@ import { ProjectRepositoryPicker } from "./project-repository-picker";
 import { RepoChip } from "./repo-chip";
 import { useTranslation } from "react-i18next";
 import { controlSizingClassName } from "@kandev/ui/control-sizing";
+import { OfficeExecutorField } from "@/components/office/office-executor-field";
+import {
+  buildExecutorPreference,
+  isExecutorSelectionComplete,
+  type OfficeExecutorSelection,
+} from "@/components/office/office-executor-options";
 
 const COLOR_OPTIONS = [
   "#ef4444",
@@ -97,50 +103,28 @@ function ReposField({
   );
 }
 
-// `labelKey`, not `label` — module scope freezes a `t()` at the boot locale.
-// The `id`s are the persisted executor-type values. The workspace's own executor
-// metadata wins when loaded, and those labels are workspace data.
-const FALLBACK_EXECUTOR_TYPES = [
-  { id: "local_pc", labelKey: "office:localStandalone" },
-  { id: "local_docker", labelKey: "office:localDocker" },
-  { id: "sprites", labelKey: "office:spritesRemoteSandbox" },
-  { id: "remote_docker", labelKey: "office:remoteDocker" },
-];
-
 function ExecutorField({
-  executorType,
+  executor,
   dockerImage,
-  executorTypes,
-  onExecutorTypeChange,
+  onExecutorChange,
   onDockerImageChange,
 }: {
-  executorType: string;
+  executor: OfficeExecutorSelection;
   dockerImage: string;
-  executorTypes: Array<{ id: string; label: string }>;
-  onExecutorTypeChange: (v: string) => void;
+  onExecutorChange: (selection: OfficeExecutorSelection) => void;
   onDockerImageChange: (v: string) => void;
 }) {
   const { t } = useTranslation();
   return (
     <div className="space-y-2">
-      <Label>{t("office:executorType")}</Label>
-      <p className="text-xs text-muted-foreground">{t("office:howAgentSessionsRunInheritUses")}</p>
-      <Select value={executorType} onValueChange={onExecutorTypeChange}>
-        <SelectTrigger className="cursor-pointer">
-          <SelectValue placeholder={t("office:inheritFromWorkspace")} />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value="inherit" className="cursor-pointer">
-            {t("office:inheritFromWorkspace")}
-          </SelectItem>
-          {executorTypes.map((et) => (
-            <SelectItem key={et.id} value={et.id} className="cursor-pointer">
-              {et.label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-      {(executorType === "local_docker" || executorType === "remote_docker") && (
+      <OfficeExecutorField
+        label={t("office:executorType")}
+        hint={t("office:howAgentSessionsRunInheritUses")}
+        inheritLabel={t("office:inheritFromWorkspace")}
+        selection={executor}
+        onChange={onExecutorChange}
+      />
+      {executor.type === "local_docker" && (
         <Input
           placeholder={t("office:dockerImageWithExample")}
           value={dockerImage}
@@ -152,13 +136,19 @@ function ExecutorField({
   );
 }
 
+function buildProjectExecutorConfig(form: ProjectFormState) {
+  const preference = buildExecutorPreference(form.executor);
+  if (preference?.type !== "local_docker" || !form.dockerImage) return preference;
+  return { ...preference, image: form.dockerImage };
+}
+
 type ProjectFormState = {
   name: string;
   description: string;
   color: string;
   repos: string[];
   leadAgentId: string;
-  executorType: string;
+  executor: OfficeExecutorSelection;
   dockerImage: string;
 };
 
@@ -168,7 +158,7 @@ const INITIAL_PROJECT_STATE: ProjectFormState = {
   color: COLOR_OPTIONS[5],
   repos: [],
   leadAgentId: "",
-  executorType: "",
+  executor: { type: "", profileId: "" },
   dockerImage: "",
 };
 
@@ -208,9 +198,7 @@ function useProjectForm(workspaceId: string, onClose: () => void) {
         color: form.color,
         repositories: form.repos,
         leadAgentProfileId: form.leadAgentId || undefined,
-        executorConfig: form.executorType
-          ? { type: form.executorType, image: form.dockerImage || undefined }
-          : undefined,
+        executorConfig: buildProjectExecutorConfig(form),
       });
       if (result) addProject(workspaceId, result);
       onClose();
@@ -229,7 +217,6 @@ function useProjectForm(workspaceId: string, onClose: () => void) {
 function ProjectFormBody({
   form,
   agents,
-  executorTypes,
   workspaceId,
   onUpdate,
   onAddRepo,
@@ -238,7 +225,6 @@ function ProjectFormBody({
 }: {
   form: ProjectFormState;
   agents: AgentProfile[];
-  executorTypes: Array<{ id: string; label: string }>;
   workspaceId: string;
   onUpdate: (patch: Partial<ProjectFormState>) => void;
   onAddRepo: (repo: string) => void;
@@ -281,7 +267,10 @@ function ProjectFormBody({
         <p className="text-xs text-muted-foreground">
           {t("office:theAgentResponsibleForManagingThis")}
         </p>
-        <Select value={form.leadAgentId} onValueChange={(v) => onUpdate({ leadAgentId: v })}>
+        <Select
+          value={form.leadAgentId}
+          onValueChange={(v) => onUpdate({ leadAgentId: v === "none" ? "" : v })}
+        >
           <SelectTrigger className="cursor-pointer">
             <SelectValue placeholder={t("office:selectAgentOptional")} />
           </SelectTrigger>
@@ -298,10 +287,9 @@ function ProjectFormBody({
         </Select>
       </div>
       <ExecutorField
-        executorType={form.executorType}
+        executor={form.executor}
         dockerImage={form.dockerImage}
-        executorTypes={executorTypes}
-        onExecutorTypeChange={(v) => onUpdate({ executorType: v })}
+        onExecutorChange={(executor) => onUpdate({ executor })}
         onDockerImageChange={(v) => onUpdate({ dockerImage: v })}
       />
     </div>
@@ -312,10 +300,6 @@ export function CreateProjectDialog({ open, onOpenChange, workspaceId }: CreateP
   const { t } = useTranslation();
   const [popoverContainer, setPopoverContainer] = useState<HTMLDivElement | null>(null);
   const agents = useAppStore(selectOfficeAgentProfiles);
-  const meta = useAppStore((s) => s.office.meta);
-  const executorTypes =
-    meta?.executorTypes.map((e) => ({ id: e.id, label: e.label })) ??
-    FALLBACK_EXECUTOR_TYPES.map((e) => ({ id: e.id, label: t(e.labelKey) }));
   const { form, update, submitting, handleAddRepo, handleRemoveRepo, handleCreate } =
     useProjectForm(workspaceId, () => onOpenChange(false));
 
@@ -340,7 +324,6 @@ export function CreateProjectDialog({ open, onOpenChange, workspaceId }: CreateP
           <ProjectFormBody
             form={form}
             agents={agents}
-            executorTypes={executorTypes}
             workspaceId={workspaceId}
             onUpdate={update}
             onAddRepo={handleAddRepo}
@@ -361,7 +344,9 @@ export function CreateProjectDialog({ open, onOpenChange, workspaceId }: CreateP
           </Button>
           <Button
             onClick={handleCreate}
-            disabled={!form.name.trim() || submitting}
+            disabled={
+              !form.name.trim() || submitting || !isExecutorSelectionComplete(form.executor)
+            }
             className={controlSizingClassName("standard", "w-full cursor-pointer sm:w-auto")}
           >
             {submitting ? t("office:creating") : t("office:createProject")}

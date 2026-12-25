@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { TooltipProvider } from "@kandev/ui/tooltip";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -140,5 +140,31 @@ describe("Combobox trigger indicators", () => {
     expect(trigger.querySelector(".animate-spin")).toBeNull();
     expect(trigger.querySelector("svg")).toBeNull();
     expect(trigger.textContent).toContain("Current");
+  });
+});
+
+describe("Combobox without a search field", () => {
+  it("moves through the options with the arrow keys", async () => {
+    render(
+      <Combobox
+        options={[
+          { value: "one", label: "One" },
+          { value: "two", label: "Two" },
+        ]}
+        value="one"
+        onValueChange={() => {}}
+        showSearch={false}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("combobox"));
+    await screen.findByRole("option", { name: "Two" });
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
+
+    await waitFor(() =>
+      expect(screen.getByRole("option", { name: "Two" }).getAttribute("aria-selected")).toBe(
+        "true",
+      ),
+    );
   });
 });

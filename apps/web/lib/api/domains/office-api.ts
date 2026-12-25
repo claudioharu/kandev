@@ -12,7 +12,7 @@ import type {
 } from "@/lib/state/slices/office/types";
 import type { CLIFlag, AgentRole, AgentStatus } from "@/lib/types/agent-profile";
 import { agentProfileId, workspaceId } from "@/lib/types/ids";
-import { normalizeProject } from "./office-project-normalize";
+import { normalizeProject, projectPayload } from "./office-project-normalize";
 
 // Re-export extended API so existing imports continue to work.
 export {
@@ -355,7 +355,7 @@ export async function createProject(
 ) {
   const res = await fetchJson<{ project: unknown }>(`${BASE}/workspaces/${workspaceId}/projects`, {
     ...options,
-    init: { method: "POST", body: JSON.stringify(data), ...options?.init },
+    init: { method: "POST", body: JSON.stringify(projectPayload(data)), ...options?.init },
   });
   return normalizeProject(res.project);
 }
@@ -372,7 +372,7 @@ export async function updateProject(
 ) {
   const res = await fetchJson<{ project: unknown }>(`${BASE}/projects/${id}`, {
     ...options,
-    init: { method: "PATCH", body: JSON.stringify(data), ...options?.init },
+    init: { method: "PATCH", body: JSON.stringify(projectPayload(data)), ...options?.init },
   });
   return normalizeProject(res.project);
 }

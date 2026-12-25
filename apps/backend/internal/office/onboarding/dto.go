@@ -29,6 +29,7 @@ type OnboardingCompleteRequest struct {
 	AgentProfileID     string         `json:"agentProfileId"`
 	TierProfiles       TierProfileIDs `json:"tier_profiles,omitempty"`
 	ExecutorPreference string         `json:"executorPreference"`
+	ExecutorProfileID  string         `json:"executorProfileId,omitempty"`
 	TaskTitle          string         `json:"taskTitle,omitempty"`
 	TaskDescription    string         `json:"taskDescription,omitempty"`
 	// DefaultTier is the workspace routing default tier captured in the

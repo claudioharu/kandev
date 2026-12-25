@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { normalizeProject } from "./office-project-normalize";
+import { normalizeProject, projectPayload } from "./office-project-normalize";
 
 describe("normalizeProject", () => {
   it("maps the backend project wire shape to workspace-owned web data", () => {
@@ -33,5 +33,28 @@ describe("normalizeProject", () => {
       createdAt: "2026-01-01T00:00:00Z",
       updatedAt: "2026-01-02T00:00:00Z",
     });
+  });
+});
+
+describe("projectPayload", () => {
+  // @covers AC-OFFICE-REMOTE-DOCKER-001.4
+  it("sends the project settings in the backend wire shape", () => {
+    expect(
+      projectPayload({
+        name: "Platform",
+        leadAgentProfileId: "agent-1",
+        budgetCents: 2500,
+        executorConfig: { type: "remote_docker", executor_profile_id: "remote-1" },
+      }),
+    ).toEqual({
+      name: "Platform",
+      lead_agent_profile_id: "agent-1",
+      budget_cents: 2500,
+      executor_config: '{"type":"remote_docker","executor_profile_id":"remote-1"}',
+    });
+  });
+
+  it("leaves out settings that the caller did not change", () => {
+    expect(projectPayload({ repositories: [] })).toEqual({ repositories: [] });
   });
 });

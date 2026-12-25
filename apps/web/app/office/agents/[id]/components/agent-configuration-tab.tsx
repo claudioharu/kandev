@@ -21,6 +21,13 @@ import { AgentSelector } from "@/components/task-create-dialog-selectors";
 import { useAgentProfileOptions } from "@/components/task-create-dialog-options";
 import { useSettingsData } from "@/hooks/domains/settings/use-settings-data";
 import { useFeature } from "@/hooks/domains/features/use-feature";
+import { OfficeExecutorField } from "@/components/office/office-executor-field";
+import {
+  buildExecutorPreference,
+  isExecutorSelectionComplete,
+  readExecutorSelection,
+  type OfficeExecutorSelection,
+} from "@/components/office/office-executor-options";
 
 type AgentConfigurationTabProps = {
   agent: AgentProfile;
@@ -57,12 +64,6 @@ const FALLBACK_ROLES: Array<{ id: string; labelKey: string }> = [
   { id: "devops", labelKey: "office:roleDevops" },
 ];
 
-const FALLBACK_EXECUTOR_TYPES: Array<{ id: string; labelKey: string }> = [
-  { id: "local_pc", labelKey: "office:localStandalone" },
-  { id: "local_docker", labelKey: "office:localDocker" },
-  { id: "sprites", labelKey: "office:spritesRemoteSandbox" },
-];
-
 const CAPABILITY_LABEL_KEYS: Record<string, string> = {
   post_comment: "office:capabilityPostComment",
   update_task_status: "office:capabilityUpdateTaskStatus",
@@ -83,7 +84,7 @@ type FormState = {
   reportsTo: string;
   budgetMonthlyCents: number;
   maxConcurrentSessions: number;
-  executorType: string;
+  executor: OfficeExecutorSelection;
   executionAgentProfileId: string;
 };
 
@@ -95,7 +96,7 @@ const FORM_FIELDS: FormField[] = [
   "reportsTo",
   "budgetMonthlyCents",
   "maxConcurrentSessions",
-  "executorType",
+  "executor",
   "executionAgentProfileId",
 ];
 
@@ -106,7 +107,7 @@ function initialForm(agent: AgentProfile): FormState {
     reportsTo: agent.role === "ceo" ? "" : (agent.reportsTo ?? ""),
     budgetMonthlyCents: agent.budgetMonthlyCents,
     maxConcurrentSessions: agent.maxConcurrentSessions,
-    executorType: agent.executorPreference?.type ?? "",
+    executor: readExecutorSelection(agent.executorPreference),
     executionAgentProfileId: agent.executionAgentProfileId ?? "",
   };
 }
@@ -122,9 +123,6 @@ export function AgentConfigurationTab({ agent }: AgentConfigurationTabProps) {
   const roles =
     meta?.roles.map((r) => ({ id: r.id, label: r.label })) ??
     FALLBACK_ROLES.map((r) => ({ id: r.id, label: t(r.labelKey) }));
-  const executorTypes =
-    meta?.executorTypes.map((e) => ({ id: e.id, label: e.label })) ??
-    FALLBACK_EXECUTOR_TYPES.map((e) => ({ id: e.id, label: t(e.labelKey) }));
 
   const { form, saving, dirty, patch, handleSave } = useAgentConfigurationForm(agent);
 
@@ -159,20 +157,23 @@ export function AgentConfigurationTab({ agent }: AgentConfigurationTabProps) {
       <OrchestrationCard
         budgetCents={form.budgetMonthlyCents}
         maxConcurrent={form.maxConcurrentSessions}
-        executorType={form.executorType}
-        executorTypes={executorTypes}
+        executor={form.executor}
         executionProfileId={form.executionAgentProfileId}
         executionProfileOptions={executionProfileOptions}
         showExecutionProfile={dynamicRoutingEnabled}
         onBudgetChange={(v) => patch({ budgetMonthlyCents: v })}
         onMaxConcurrentChange={(v) => patch({ maxConcurrentSessions: v })}
-        onExecutorChange={(v) => patch({ executorType: v })}
+        onExecutorChange={(executor) => patch({ executor })}
         onExecutionProfileChange={(v) => patch({ executionAgentProfileId: v })}
       />
       <AgentRoutingCard agentId={agent.id} />
       {dirty && (
         <div className="flex justify-end">
-          <Button onClick={handleSave} disabled={saving} className="cursor-pointer">
+          <Button
+            onClick={handleSave}
+            disabled={saving || !isExecutorSelectionComplete(form.executor)}
+            className="cursor-pointer"
+          >
             {saving ? t("office:saving") : t("office:saveConfiguration")}
           </Button>
         </div>
@@ -196,6 +197,7 @@ function reconcileForm(
 }
 
 function buildAgentUpdate(
+  agent: AgentProfile,
   form: FormState,
   canonical: FormState,
   dirtyFields: Set<FormField>,
@@ -204,14 +206,16 @@ function buildAgentUpdate(
     return dirtyFields.has(field) ? form[field] : canonical[field];
   }
 
-  const executorType = valueFor("executorType");
   return {
     name: valueFor("name"),
     role: valueFor("role"),
     reportsTo: valueFor("reportsTo"),
     budgetMonthlyCents: valueFor("budgetMonthlyCents"),
     maxConcurrentSessions: valueFor("maxConcurrentSessions"),
-    executorPreference: executorType ? { type: executorType } : undefined,
+    // An untouched preference is sent as stored, so its other settings survive the save.
+    executorPreference: dirtyFields.has("executor")
+      ? (buildExecutorPreference(form.executor) ?? {})
+      : agent.executorPreference,
     ...(dirtyFields.has("executionAgentProfileId")
       ? { executionAgentProfileId: form.executionAgentProfileId }
       : {}),
@@ -272,7 +276,7 @@ function useAgentConfigurationForm(agent: AgentProfile) {
 
     setSaving(true);
     try {
-      const update = buildAgentUpdate(form, canonical, dirtyFields);
+      const update = buildAgentUpdate(agent, form, canonical, dirtyFields);
       const saved = await updateAgentProfile(targetAgentId, update);
       updateStore(agent.workspaceId, targetAgentId, saved);
       if (
@@ -457,8 +461,7 @@ function IdentityCard({
 function OrchestrationCard({
   budgetCents,
   maxConcurrent,
-  executorType,
-  executorTypes,
+  executor,
   executionProfileId,
   executionProfileOptions,
   showExecutionProfile,
@@ -469,8 +472,7 @@ function OrchestrationCard({
 }: {
   budgetCents: number;
   maxConcurrent: number;
-  executorType: string;
-  executorTypes: Array<{ id: string; label: string }>;
+  executor: OfficeExecutorSelection;
   executionProfileId: string;
   executionProfileOptions: Array<{
     value: string;
@@ -480,7 +482,7 @@ function OrchestrationCard({
   showExecutionProfile: boolean;
   onBudgetChange: (v: number) => void;
   onMaxConcurrentChange: (v: number) => void;
-  onExecutorChange: (v: string) => void;
+  onExecutorChange: (selection: OfficeExecutorSelection) => void;
   onExecutionProfileChange: (v: string) => void;
 }) {
   const { t } = useTranslation();
@@ -516,27 +518,12 @@ function OrchestrationCard({
             />
           </div>
         </div>
-        <div>
-          <Label>{t("office:executorPreference")}</Label>
-          <Select
-            value={executorType || "__inherit__"}
-            onValueChange={(v) => onExecutorChange(v === "__inherit__" ? "" : v)}
-          >
-            <SelectTrigger className="mt-1 cursor-pointer">
-              <SelectValue placeholder={t("office:inheritFromProjectWorkspace")} />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="__inherit__" className="cursor-pointer">
-                {t("office:inherit")}
-              </SelectItem>
-              {executorTypes.map((et) => (
-                <SelectItem key={et.id} value={et.id} className="cursor-pointer">
-                  {et.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
+        <OfficeExecutorField
+          label={t("office:executorPreference")}
+          inheritLabel={t("office:inherit")}
+          selection={executor}
+          onChange={onExecutorChange}
+        />
         {showExecutionProfile && executionProfileOptions.length > 0 && (
           <ExecutionProfileField
             options={executionProfileOptions}

@@ -59,3 +59,17 @@ export function normalizeProject(raw: unknown): Project {
     updatedAt: stringField(project, "updatedAt", "updated_at"),
   };
 }
+
+/** Maps project edits to the backend request, which stores the executor settings as JSON text. */
+export function projectPayload(data: Partial<Project>): Record<string, unknown> {
+  const { leadAgentProfileId, budgetCents, executorConfig, ...payload } = data;
+  const mapped: Record<string, unknown> = { ...payload };
+  if (leadAgentProfileId !== undefined) {
+    mapped.lead_agent_profile_id = leadAgentProfileId;
+  }
+  if (budgetCents !== undefined) mapped.budget_cents = budgetCents;
+  if (executorConfig !== undefined) {
+    mapped.executor_config = JSON.stringify(executorConfig);
+  }
+  return mapped;
+}

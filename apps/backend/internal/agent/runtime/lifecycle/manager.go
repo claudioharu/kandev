@@ -754,6 +754,12 @@ func (m *Manager) SetMCPHandler(handler agentctl.MCPHandler) {
 	m.streamManager.setMCPHandler(handler)
 }
 
+// SetOfficeAPIRelay installs the handler for Office command line requests that
+// arrive from remote containers over an agent stream.
+func (m *Manager) SetOfficeAPIRelay(relay OfficeAPIRelay) {
+	m.streamManager.setOfficeAPIRelay(relay)
+}
+
 // MCPHandlerFor returns the execution-bound MCP handler for one execution's stream.
 func (m *Manager) MCPHandlerFor(execution *AgentExecution) agentctl.MCPHandler {
 	if m == nil || m.streamManager == nil {

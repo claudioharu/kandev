@@ -132,6 +132,7 @@ func NewServer(cfg *config.InstanceConfig, procMgr *process.Manager, mcpServer *
 	// - /health: liveness probe
 	// - /sse, /message, /mcp: MCP endpoints used by the agent subprocess which
 	//   runs in the same trust boundary but does not possess the auth token.
+	// - the Office relay: the backend authenticates the agent's own token.
 	s.router.Use(s.instanceAuth(cfg.AuthToken, builtinMCPExemptPaths(cfg)...))
 	// Validate X-Instance-ID so a client that holds a stale port (because
 	// the previous instance was deleted and the port recycled to a new
@@ -155,6 +156,7 @@ func (s *Server) setupRoutes() {
 	// Health check
 	s.router.GET("/health", s.handleHealth)
 	s.router.GET("/identity", s.handleInstanceIdentity)
+	s.registerOfficeRelay()
 
 	// Agent control
 	api := s.router.Group("/api/v1")

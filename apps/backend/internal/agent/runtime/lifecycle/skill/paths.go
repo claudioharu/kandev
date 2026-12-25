@@ -59,9 +59,9 @@ func instructionsDirHost(kandevBase, workspaceSlug, agentID string) string {
 	return filepath.Join(kandevBase, "runtime", workspaceSlug, "instructions", agentID)
 }
 
-// spritesInstructionsDir returns the on-sprite directory where a
-// manifest's instruction files are uploaded.
-func spritesInstructionsDir(workspaceSlug, agentID string) string {
+// ContainerInstructionsDir returns the directory inside a sprite or a remote
+// container where a manifest's instruction files are uploaded.
+func ContainerInstructionsDir(workspaceSlug, agentID string) string {
 	return SpritesRuntimeBase + "/" + workspaceSlug + "/instructions/" + agentID
 }
 

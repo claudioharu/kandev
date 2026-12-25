@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/kandev/kandev/internal/common/officerelay"
 	mcporigin "github.com/kandev/kandev/internal/mcp/origin"
 	ws "github.com/kandev/kandev/pkg/websocket"
 	"github.com/stretchr/testify/require"
@@ -358,4 +359,20 @@ func TestChannelBackendClientRedactsPluginInvocationPayload(t *testing.T) {
 	require.Equal(t, "echo", payload["plugin_id"])
 	_, loggedArguments := payload["arguments"]
 	require.False(t, loggedArguments)
+}
+
+// @covers AC-OFFICE-REMOTE-DOCKER-002.8
+func TestChannelBackendClientRedactsOfficeRelayPayload(t *testing.T) {
+	core, observed := observer.New(zap.DebugLevel)
+	log, err := logger.NewFromZap(zap.New(core))
+	require.NoError(t, err)
+	client := NewChannelBackendClient(log)
+	t.Cleanup(client.Close)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	_ = client.RequestPayload(ctx, officerelay.Action, officerelay.Request{Authorization: "Bearer run-token"}, nil)
+
+	entries := observed.FilterMessage("sending MCP request through agent stream").All()
+	require.Len(t, entries, 1)
+	require.Equal(t, "<redacted>", entries[0].ContextMap()["payload"])
 }

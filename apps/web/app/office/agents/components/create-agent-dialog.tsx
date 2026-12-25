@@ -12,6 +12,12 @@ import { selectOfficeAgentProfiles } from "@/lib/state/slices/office/selectors";
 import { createAgentProfile } from "@/lib/api/domains/office-api";
 import type { AgentRole, AgentProfile } from "@/lib/state/slices/office/types";
 import { useTranslation } from "react-i18next";
+import { OfficeExecutorField } from "@/components/office/office-executor-field";
+import {
+  buildExecutorPreference,
+  isExecutorSelectionComplete,
+  type OfficeExecutorSelection,
+} from "@/components/office/office-executor-options";
 
 type CreateAgentDialogProps = {
   open: boolean;
@@ -24,7 +30,7 @@ type FormState = {
   reportsTo: string;
   budgetCents: number;
   maxConcurrent: number;
-  executorPref: string;
+  executor: OfficeExecutorSelection;
 };
 
 const INITIAL_STATE: FormState = {
@@ -33,7 +39,7 @@ const INITIAL_STATE: FormState = {
   reportsTo: "",
   budgetCents: 0,
   maxConcurrent: 1,
-  executorPref: "",
+  executor: { type: "", profileId: "" },
 };
 
 function NameField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
@@ -173,50 +179,8 @@ function BudgetAndConcurrency({
   );
 }
 
-function ExecutorPreferenceField({
-  value,
-  executorTypes,
-  onChange,
-}: {
-  value: string;
-  executorTypes: Array<{ id: string; label: string }>;
-  onChange: (v: string) => void;
-}) {
-  const { t } = useTranslation();
-  return (
-    <div>
-      <Label htmlFor="create-agent-executor">{t("office:executorPreference")}</Label>
-      <Select
-        value={value || "__inherit__"}
-        onValueChange={(v) => onChange(v === "__inherit__" ? "" : v)}
-      >
-        <SelectTrigger
-          id="create-agent-executor"
-          className="mt-1 cursor-pointer"
-          aria-label={t("office:executorPreference")}
-        >
-          <SelectValue placeholder={t("office:inheritFromProjectWorkspace")} />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value="__inherit__" className="cursor-pointer">
-            {t("office:inherit")}
-          </SelectItem>
-          {executorTypes.map((et) => (
-            <SelectItem key={et.id} value={et.id} className="cursor-pointer">
-              {et.label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-      <p className="text-xs text-muted-foreground mt-1">
-        {t("office:howAgentSessionsRunInheritProject")}
-      </p>
-    </div>
-  );
-}
-
 // Catalog keys, not copy — module scope freezes a `t()` at the boot locale. The
-// `id`s are the wire role / executor-type values. `CEO`, `QA` and `DevOps`
+// `id`s are the wire role values. `CEO`, `QA` and `DevOps`
 // resolve to themselves; they are kept as keys so a locale that spells them
 // differently still can.
 const FALLBACK_ROLES = [
@@ -227,12 +191,6 @@ const FALLBACK_ROLES = [
   { id: "security", labelKey: "office:roleSecurity" },
   { id: "qa", labelKey: "office:roleQa" },
   { id: "devops", labelKey: "office:roleDevops" },
-];
-
-const FALLBACK_EXECUTOR_TYPES = [
-  { id: "local_pc", labelKey: "office:localStandalone" },
-  { id: "local_docker", labelKey: "office:localDocker" },
-  { id: "sprites", labelKey: "office:spritesRemoteSandbox" },
 ];
 
 export function CreateAgentDialog({ open, onOpenChange }: CreateAgentDialogProps) {
@@ -246,13 +204,15 @@ export function CreateAgentDialog({ open, onOpenChange }: CreateAgentDialogProps
   const roles =
     meta?.roles.map((r) => ({ id: r.id, label: r.label })) ??
     FALLBACK_ROLES.map((r) => ({ id: r.id, label: t(r.labelKey) }));
-  const executorTypes =
-    meta?.executorTypes.map((e) => ({ id: e.id, label: e.label })) ??
-    FALLBACK_EXECUTOR_TYPES.map((e) => ({ id: e.id, label: t(e.labelKey) }));
 
   const [state, setState] = useState<FormState>(INITIAL_STATE);
   const [submitting, setSubmitting] = useState(false);
   const ceoExists = agents.some((a) => a.role === "ceo");
+  const canCreate =
+    state.name.trim() !== "" &&
+    !submitting &&
+    !(ceoExists && state.role === "ceo") &&
+    isExecutorSelectionComplete(state.executor);
 
   const handleChange = useCallback(
     (patch: Partial<FormState>) => setState((prev) => ({ ...prev, ...patch })),
@@ -269,7 +229,7 @@ export function CreateAgentDialog({ open, onOpenChange }: CreateAgentDialogProps
         reportsTo: state.reportsTo || undefined,
         budgetMonthlyCents: state.budgetCents,
         maxConcurrentSessions: state.maxConcurrent,
-        executorPreference: state.executorPref ? { type: state.executorPref } : undefined,
+        executorPreference: buildExecutorPreference(state.executor),
       } as Partial<AgentProfile>);
       if (result) {
         addOfficeAgentProfile(workspaceId, result);
@@ -312,21 +272,19 @@ export function CreateAgentDialog({ open, onOpenChange }: CreateAgentDialogProps
             maxConcurrent={state.maxConcurrent}
             onChange={handleChange}
           />
-          <ExecutorPreferenceField
-            value={state.executorPref}
-            executorTypes={executorTypes}
-            onChange={(v) => handleChange({ executorPref: v })}
+          <OfficeExecutorField
+            label={t("office:executorPreference")}
+            hint={t("office:howAgentSessionsRunInheritProject")}
+            inheritLabel={t("office:inherit")}
+            selection={state.executor}
+            onChange={(executor) => handleChange({ executor })}
           />
         </div>
         <DialogFooter>
           <Button variant="ghost" onClick={() => onOpenChange(false)} className="cursor-pointer">
             {t("common:cancel")}
           </Button>
-          <Button
-            onClick={handleCreate}
-            disabled={!state.name.trim() || submitting || (ceoExists && state.role === "ceo")}
-            className="cursor-pointer"
-          >
+          <Button onClick={handleCreate} disabled={!canCreate} className="cursor-pointer">
             {submitting ? t("office:creating") : t("office:createAgent")}
           </Button>
         </DialogFooter>

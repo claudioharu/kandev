@@ -13,10 +13,25 @@ func TestInjectKandevCLIKubernetesUsesRuntimeVolumeBinary(t *testing.T) {
 	}
 }
 
+func TestInjectKandevCLIRemoteDockerUsesContainerBinary(t *testing.T) {
+	env := map[string]string{"KANDEV_CLI": "/host/bin/agentctl"}
+	(&SchedulerIntegration{}).injectKandevCLI(env, "remote_docker")
+	if got := env["KANDEV_CLI"]; got != "/usr/local/bin/agentctl" {
+		t.Fatalf("KANDEV_CLI = %q, want container binary", got)
+	}
+}
+
 func TestInstructionsDirForKubernetesUsesRuntimeVolume(t *testing.T) {
 	got := instructionsDirForExecutor("/host/kandev", "workspace", "agent", "k8s")
 	want := "/opt/kandev/runtime/workspace/instructions/agent"
 	if got != want {
+		t.Fatalf("instructions dir = %q, want %q", got, want)
+	}
+}
+
+func TestInstructionsDirForRemoteDockerUsesContainerPath(t *testing.T) {
+	got := instructionsDirForExecutor("/host/kandev", "workspace", "agent", "remote_docker")
+	if want := "/root/.kandev/runtime/workspace/instructions/agent"; got != want {
 		t.Fatalf("instructions dir = %q, want %q", got, want)
 	}
 }

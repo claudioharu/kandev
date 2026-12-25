@@ -1,5 +1,10 @@
 import { test, expect } from "../../fixtures/office-fixture";
 import { officeTopbarTitle } from "../../helpers/office-topbar";
+import {
+  executorControls,
+  openCoordinatorStep,
+  seedRemoteDockerProfile,
+} from "../../helpers/office-remote-docker";
 
 test.describe("Onboarding", () => {
   test("onboarding state reflects completed after setup", async ({ officeApi, officeSeed }) => {
@@ -248,6 +253,124 @@ test.describe("Onboarding", () => {
     const uiWorkspaceId = new URL(testPage.url()).searchParams.get("workspaceId");
     if (uiWorkspaceId) {
       await officeApi.deleteWorkspace(uiWorkspaceId, "UI Second Workspace");
+    }
+  });
+
+  // @covers AC-OFFICE-REMOTE-DOCKER-001.3
+  test("explains why Remote Docker is unavailable without a shared profile", async ({
+    testPage,
+    officeSeed: _,
+  }) => {
+    await openCoordinatorStep(testPage, "No Remote Docker");
+    const controls = executorControls(testPage);
+
+    await controls.type.click();
+    await expect(controls.remoteDocker).toHaveAttribute("aria-disabled", "true");
+    await expect(controls.remoteDocker).toContainText("No shared Remote Docker profile exists.");
+    await testPage.keyboard.press("Escape");
+
+    await expect(controls.setupLink).toHaveAttribute("href", "/settings/executors");
+    await expect(controls.setupLink).toHaveAttribute("target", "_blank");
+  });
+
+  // @covers AC-OFFICE-REMOTE-DOCKER-001.1
+  // @covers AC-OFFICE-REMOTE-DOCKER-001.2
+  // @covers AC-OFFICE-REMOTE-DOCKER-001.5
+  // @covers AC-OFFICE-REMOTE-DOCKER-001.6
+  test("selects a Remote Docker profile by keyboard and keeps it after reload", async ({
+    apiClient,
+    officeApi,
+    testPage,
+    officeSeed: _,
+  }) => {
+    test.setTimeout(90_000);
+    const workspaceName = `Remote Docker ${Date.now().toString(36)}`;
+    const remote = await seedRemoteDockerProfile(apiClient, "E2E build host");
+    let workspaceId: string | null = null;
+    try {
+      await openCoordinatorStep(testPage, workspaceName);
+      const controls = executorControls(testPage);
+
+      await controls.type.press("Enter");
+      await expect(controls.remoteDocker).toBeVisible();
+      await testPage.keyboard.press("ArrowDown");
+      await expect(controls.remoteDocker).toHaveAttribute("aria-selected", "true");
+      await testPage.keyboard.press("Enter");
+      await expect(testPage.getByText("Select a profile to continue.")).toBeVisible();
+      await expect(controls.next).toBeDisabled();
+
+      await controls.profile.press("Enter");
+      await expect(testPage.getByRole("option", { name: "E2E build host" })).toBeVisible();
+      await testPage.keyboard.press("ArrowDown");
+      await testPage.keyboard.press("Enter");
+      await expect(controls.profile).toContainText("E2E build host");
+      await controls.next.click();
+
+      await testPage.getByRole("button", { name: /skip/i }).click();
+      await expect(testPage.getByRole("heading", { name: "Review and launch" })).toBeVisible();
+      await expect(testPage.getByText("(E2E build host)")).toBeVisible();
+
+      const completed = testPage.waitForResponse(
+        (resp) => resp.url().includes("/onboarding/complete") && resp.status() === 201,
+      );
+      await testPage.locator("button:has-text('Create & Launch')").click();
+      await completed;
+      await expect(testPage).toHaveURL(/\/office\?workspaceId=/, { timeout: 15_000 });
+      workspaceId = new URL(testPage.url()).searchParams.get("workspaceId")!;
+      const { agents } = (await officeApi.listAgents(workspaceId)) as {
+        agents: Array<{ id: string }>;
+      };
+      const agentId = agents[0].id;
+      const agent = await officeApi.getAgent(agentId);
+      expect(JSON.parse(agent.executor_preference as string)).toEqual({
+        type: "remote_docker",
+        executor_profile_id: remote.profileId,
+      });
+
+      await testPage.goto(`/office/agents/${agentId}/configuration?workspaceId=${workspaceId}`);
+      await expect(controls.profile).toContainText("E2E build host");
+
+      await apiClient.deleteExecutorProfile(remote.profileId);
+      await testPage.reload();
+      await expect(
+        testPage.getByText("This Remote Docker profile is no longer available."),
+      ).toBeVisible();
+    } finally {
+      if (workspaceId) await officeApi.deleteWorkspace(workspaceId, workspaceName);
+      await remote.remove();
+    }
+  });
+
+  // @covers AC-OFFICE-REMOTE-DOCKER-001.4
+  test("saves a Remote Docker profile from the project dialog", async ({
+    apiClient,
+    testPage,
+    officeSeed: _,
+  }) => {
+    const remote = await seedRemoteDockerProfile(apiClient, "E2E project host");
+    try {
+      await testPage.goto("/office/projects");
+      await testPage.getByRole("button", { name: "New Project" }).first().click();
+      const dialog = testPage.getByTestId("create-project-dialog");
+      const controls = executorControls(testPage);
+      const create = dialog.getByRole("button", { name: "Create project" });
+      await dialog.getByLabel("Name").fill("Remote project");
+
+      await controls.type.click();
+      await controls.remoteDocker.click();
+      await expect(create).toBeDisabled();
+      await controls.profile.click();
+      await testPage.getByRole("option", { name: "E2E project host" }).click();
+      await create.click();
+      await expect(dialog).toBeHidden();
+
+      await testPage.getByText("Remote project").first().click();
+      await expect(testPage).toHaveURL(/\/office\/projects\/[^/?]+/);
+      await testPage.reload();
+      await expect(controls.type).toContainText("Remote Docker");
+      await expect(controls.profile).toContainText("E2E project host");
+    } finally {
+      await remote.remove();
     }
   });
 });

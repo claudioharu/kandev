@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/kandev/kandev/internal/common/officerelay"
 	mcporigin "github.com/kandev/kandev/internal/mcp/origin"
 	p "github.com/kandev/kandev/internal/mcp/profile"
 	ws "github.com/kandev/kandev/pkg/websocket"
@@ -446,13 +447,18 @@ func (c *ChannelBackendClient) beginPublish() bool {
 	return true
 }
 
+const redactedPayload = "<redacted>"
+
 func backendPayloadForLog(action string, payload interface{}) interface{} {
+	if action == officerelay.Action {
+		return redactedPayload
+	}
 	if action != ws.ActionMCPInvokePluginTool {
 		return payload
 	}
 	values, ok := payload.(map[string]any)
 	if !ok {
-		return "<redacted>"
+		return redactedPayload
 	}
 	safe := make(map[string]any, len(values))
 	for key, value := range values {

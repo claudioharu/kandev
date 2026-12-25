@@ -163,6 +163,8 @@ type CreateRequest struct {
 
 	// ScopedInstanceAuth opts this listener into an instance-bound control credential.
 	ScopedInstanceAuth bool `json:"scoped_instance_auth,omitempty"`
+	// OfficeAPIRelay points the agent's Office command line at the instance relay.
+	OfficeAPIRelay bool `json:"office_api_relay,omitempty"`
 
 	// WorkspacePath is the required absolute path to the workspace directory.
 	WorkspacePath string `json:"workspace_path"`

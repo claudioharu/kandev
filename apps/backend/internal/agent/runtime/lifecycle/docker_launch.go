@@ -12,6 +12,7 @@ import (
 	"github.com/kandev/kandev/internal/agent/executor"
 	"github.com/kandev/kandev/internal/agentctl/journal"
 	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/kandev/kandev/internal/common/mcpmode"
 	"github.com/kandev/kandev/internal/scriptengine"
 	"github.com/kandev/kandev/internal/task/models"
 )
@@ -204,6 +205,8 @@ func buildDockerContainerConfig(req *ExecutorCreateRequest, executorType string)
 		AutoApprovePermissions:         req.AutoApprovePermissions,
 		AutoApprovePermissionsOverride: req.AutoApprovePermissionsOverride,
 		McpServers:                     req.McpServers,
+		McpMode:                        req.McpMode,
+		OfficeAPIRelay:                 needsOfficeAPIRelay(req.McpMode, executorType),
 		McpProviders:                   req.McpProviders,
 		McpProfile:                     req.McpProfile,
 		PromptSuggestions:              req.PromptSuggestions,
@@ -238,6 +241,12 @@ func buildDockerContainerConfig(req *ExecutorCreateRequest, executorType string)
 		DeliveryHarnessGeneration:      req.DeliveryHarnessGeneration,
 		OpenCodePluginRuntime:          req.OpenCodePluginRuntime,
 	}, nil
+}
+
+// needsOfficeAPIRelay reports whether the Office command line cannot reach the
+// backend API directly. A container on a remote daemon has no route to it.
+func needsOfficeAPIRelay(mode, executorType string) bool {
+	return mode == mcpmode.Office && executorType == string(models.ExecutorTypeRemoteDocker)
 }
 
 type dockerStorageLimits struct {
@@ -276,6 +285,14 @@ func localCloneMountPathFor(metadata map[string]interface{}, executorType string
 	return localCloneMountPath(metadata)
 }
 
+// hasPrepareRepository reports whether the launch names a repository. A local
+// repository without a reachable origin counts, so its clone still fails visibly.
+func hasPrepareRepository(req *ExecutorCreateRequest) bool {
+	return getMetadataString(req.Metadata, MetadataKeyRepositoryPath) != "" ||
+		getMetadataString(req.Metadata, "repository_clone_url") != "" ||
+		len(req.RemoteContributions) > 0
+}
+
 // resolveDockerPrepareScript builds the in-container prepare script, falling
 // back to the default for the executor type when the profile has none.
 func resolveDockerPrepareScript(req *ExecutorCreateRequest, executorType string) (string, error) {
@@ -289,6 +306,9 @@ func resolveDockerPrepareScript(req *ExecutorCreateRequest, executorType string)
 	options, err := primaryCheckoutOptions(req.Metadata)
 	if err != nil {
 		return "", err
+	}
+	if options == nil && !hasPrepareRepository(req) {
+		script = strings.Replace(script, dockerCloneLine, "mkdir -p {{workspace.path}}", 1)
 	}
 	script, err = checkoutOptionsPrepareScript(script, options)
 	if err != nil {

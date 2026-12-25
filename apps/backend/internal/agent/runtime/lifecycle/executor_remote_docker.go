@@ -372,6 +372,10 @@ func (r *RemoteDockerExecutor) CreateInstance(ctx context.Context, req *Executor
 	}
 	if instance != nil {
 		session.setAgentctlClient(instance.Client)
+		if err := r.deliverSkills(ctx, session, req, instance); err != nil {
+			r.releaseSession(req.InstanceID)
+			return nil, err
+		}
 		r.rememberTarget(req)
 		return instance, nil
 	}
@@ -387,6 +391,11 @@ func (r *RemoteDockerExecutor) CreateInstance(ctx context.Context, req *Executor
 		return nil, err
 	}
 	session.setAgentctlClient(instance.Client)
+	if err := r.deliverSkills(ctx, session, req, instance); err != nil {
+		r.discardFailedLaunch(ctx, session, instance)
+		r.releaseSession(req.InstanceID)
+		return nil, err
+	}
 	r.rememberTarget(req)
 	return instance, nil
 }

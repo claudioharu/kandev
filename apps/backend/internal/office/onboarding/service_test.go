@@ -325,7 +325,7 @@ func TestCreateOnboardingAgent_KeepsRuntimeConfigurationIndirect(t *testing.T) {
 
 	if _, err := svc.createOnboardingAgent(context.Background(), "ws-1", CompleteRequest{
 		AgentName: "CEO", AgentProfileID: "source-profile",
-	}); err != nil {
+	}, "{}"); err != nil {
 		t.Fatalf("create onboarding agent: %v", err)
 	}
 	if capture.agent == nil {
@@ -357,7 +357,7 @@ func TestCreateOnboardingAgent_BindsDynamicSourceProfile(t *testing.T) {
 
 	if _, err := svc.createOnboardingAgent(context.Background(), "ws-1", CompleteRequest{
 		AgentName: "CEO", AgentProfileID: "dynamic-profile",
-	}); err != nil {
+	}, "{}"); err != nil {
 		t.Fatalf("create onboarding agent: %v", err)
 	}
 	if capture.agent == nil {
@@ -388,7 +388,7 @@ func TestCreateOnboardingAgent_RejectsForeignSourceProfile(t *testing.T) {
 
 	if _, err := svc.createOnboardingAgent(context.Background(), "ws-1", CompleteRequest{
 		AgentName: "CEO", AgentProfileID: "dynamic-profile",
-	}); err == nil {
+	}, "{}"); err == nil {
 		t.Fatal("create onboarding agent accepted a foreign workspace profile")
 	}
 	if capture.agent != nil {

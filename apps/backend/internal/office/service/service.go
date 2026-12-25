@@ -447,6 +447,7 @@ type Service struct {
 	agentTypeResolver       AgentTypeResolver
 	projectSkillDirResolver ProjectSkillDirResolver
 	taskStarter             TaskStarter
+	executorProfiles        shared.ExecutorProfileValidator
 	runSessionLauncher      RunSessionLauncher
 	runClaimSessionProbe    RunClaimSessionProbe
 	runStopper              RunExecutionStopper
@@ -611,6 +612,12 @@ func (s *Service) SetWorkflowStepGetter(g shared.AssignmentStepGetter) { s.workf
 // SetAgentTokenMinter wires the runtime token minter after feature services are constructed.
 func (s *Service) SetAgentTokenMinter(minter AgentTokenMinter) {
 	s.agentTokenMinter = minter
+}
+
+// SetExecutorProfileValidator wires the check that runs before each launch with
+// a selected executor profile.
+func (s *Service) SetExecutorProfileValidator(validator shared.ExecutorProfileValidator) {
+	s.executorProfiles = validator
 }
 
 // SetRunSessionLauncher wires the shared-runtime adapter for taskless Office

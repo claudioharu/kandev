@@ -1,6 +1,11 @@
 import type { Locator } from "@playwright/test";
 import { test, expect } from "../../fixtures/office-fixture";
-import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
+import { assertNoDocumentHorizontalOverflow, requireBox } from "../../helpers/layout-assertions";
+import {
+  executorControls,
+  openCoordinatorStep,
+  seedRemoteDockerProfile,
+} from "../../helpers/office-remote-docker";
 
 // These tests run under the mobile-chrome Playwright project (Pixel 5,
 // viewport 393x851). They catch layout regressions that a desktop viewport
@@ -183,6 +188,58 @@ test.describe("Office onboarding — mobile layout", () => {
       .waitFor({ state: "visible" });
 
     await assertNoDocumentHorizontalOverflow(testPage, "agent profile combobox open");
+  });
+
+  // @covers AC-OFFICE-REMOTE-DOCKER-001.3
+  test("shows the Remote Docker prerequisite without hover", async ({
+    testPage,
+    officeSeed: _,
+  }) => {
+    await openCoordinatorStep(testPage, "Phone prerequisite");
+    const controls = executorControls(testPage);
+
+    expect(
+      (await requireBox(controls.setupLink, "executor settings link")).height,
+    ).toBeGreaterThanOrEqual(44);
+    await controls.type.tap();
+    await expect(testPage.getByText("No shared Remote Docker profile exists.")).toBeVisible();
+    await assertNoDocumentHorizontalOverflow(testPage, "executor drawer open");
+  });
+
+  // @covers AC-OFFICE-REMOTE-DOCKER-001.1
+  // @covers AC-OFFICE-REMOTE-DOCKER-001.6
+  test("selects a Remote Docker profile on a phone", async ({
+    apiClient,
+    testPage,
+    officeSeed: _,
+  }) => {
+    const remote = await seedRemoteDockerProfile(
+      apiClient,
+      "Phone build host with a deliberately long profile name",
+    );
+    try {
+      await openCoordinatorStep(testPage, "Phone Remote Docker");
+      const controls = executorControls(testPage);
+
+      expect((await requireBox(controls.type, "executor selector")).height).toBeGreaterThanOrEqual(
+        44,
+      );
+      await controls.type.tap();
+      await controls.remoteDocker.tap();
+      await expect(controls.next).toBeDisabled();
+      await controls.profile.tap();
+      await testPage.getByRole("option", { name: /Phone build host/ }).tap();
+      await expect(controls.profile).toContainText("Phone build host");
+      await assertNoDocumentHorizontalOverflow(testPage, "Remote Docker profile selected");
+
+      await controls.next.tap();
+      await expect(testPage.getByRole("heading", { name: STEP_3_HEADING })).toBeVisible();
+      await testPage.getByRole("button", { name: /skip/i }).tap();
+      await expect(testPage.getByText(/Phone build host/)).toBeVisible();
+      await assertNoDocumentHorizontalOverflow(testPage, "review step");
+    } finally {
+      await remote.remove();
+    }
   });
 });
 

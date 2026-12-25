@@ -82,6 +82,7 @@ type ContainerConfig struct {
 	MainRepoGitDir                 string // Path to main repo's .git directory (for worktrees)
 	McpServers                     []McpServerConfig
 	McpMode                        string
+	OfficeAPIRelay                 bool
 	PromptSuggestions              bool
 	McpProviders                   []string
 	McpProfile                     *mcpprofile.Context
@@ -194,6 +195,7 @@ func buildContainerCreateInstanceRequest(
 		AssumeMcpSse:                assumeMcpSse,
 		AssumeMcpHttp:               assumeMcpHttp,
 		McpMode:                     config.McpMode,
+		OfficeAPIRelay:              config.OfficeAPIRelay,
 		PromptSuggestions:           config.PromptSuggestions,
 		CopilotNativeSessionEvents:  config.CopilotNativeSessionEvents,
 		SessionNotices:              config.SessionNotices,

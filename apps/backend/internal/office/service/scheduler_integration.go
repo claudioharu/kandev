@@ -683,7 +683,8 @@ func (si *SchedulerIntegration) prepareAndLaunch(
 		return
 	}
 	launchCtx := LaunchContext{
-		ExecutorID:           execCfg.Type,
+		ExecutorID:           execCfg.LaunchExecutorID,
+		ExecutorProfileID:    execCfg.ExecutorProfileID,
 		CausingRunID:         run.ID,
 		Prompt:               prompt,
 		Attachments:          creationAttachments,
@@ -989,11 +990,12 @@ func (si *SchedulerIntegration) launchAgent(
 	// model + executor on the event so the run detail Events log can
 	// render them inline.
 	si.svc.AppendRunEvent(ctx, runID, "adapter.invoke", "info", map[string]interface{}{
-		"agent":         agent.Name,
-		"task_id":       taskID,
-		"profile_id":    launch.ProfileID,
-		"executor_type": executorType,
-		"prompt_len":    len(launch.Prompt),
+		"agent":               agent.Name,
+		"task_id":             taskID,
+		"profile_id":          launch.ProfileID,
+		"executor_type":       executorType,
+		"executor_profile_id": launch.ExecutorProfileID,
+		"prompt_len":          len(launch.Prompt),
 	})
 	launch.SessionPrepared = func(preparedCtx context.Context, sessionID string) error {
 		return si.bindPreparedSession(preparedCtx, run, agent.WorkspaceID, sessionID)
@@ -1530,7 +1532,14 @@ func (si *SchedulerIntegration) resolveExecutorForRun(
 			projectID = soleActiveProjectID(projects)
 		}
 	}
-	return si.svc.ResolveExecutor(ctx, "", agent.ID, projectID, "")
+	cfg, err := si.svc.ResolveExecutor(ctx, "", agent.ID, projectID, "")
+	if err != nil {
+		return nil, err
+	}
+	if err := si.svc.resolveLaunchExecutor(ctx, cfg); err != nil {
+		return nil, err
+	}
+	return cfg, nil
 }
 
 func soleActiveProjectID(projects []*models.Project) string {

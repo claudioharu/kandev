@@ -31,6 +31,7 @@ import (
 	commonconfig "github.com/kandev/kandev/internal/common/config"
 	"github.com/kandev/kandev/internal/common/launchwrapper"
 	"github.com/kandev/kandev/internal/common/mcpurl"
+	"github.com/kandev/kandev/internal/common/officerelay"
 	"github.com/kandev/kandev/internal/common/opencode"
 	"github.com/kandev/kandev/internal/common/sshlaunch"
 	"github.com/kandev/kandev/internal/gitconfigenv"
@@ -286,6 +287,9 @@ type InstanceConfig struct {
 	// ScopedMCPRoutes binds native built-in MCP endpoints to this helper ID.
 	ScopedMCPRoutes    bool
 	ScopedInstanceAuth bool
+
+	// OfficeAPIRelay serves the Office command line API over the agent stream.
+	OfficeAPIRelay bool
 
 	// NativeMCPRoutePrefix is the validated prefix shared by native routes and
 	// transports for this helper.
@@ -843,8 +847,26 @@ func (c *Config) NewInstanceConfig(port int, overrides *InstanceOverrides) (*Ins
 	if cfg.AgentEnv == nil {
 		cfg.AgentEnv = CollectAgentEnv(nil)
 	}
+	cfg.AgentEnv = cfg.WithOfficeRelayAddress(cfg.AgentEnv)
 
 	return cfg, nil
+}
+
+// WithOfficeRelayAddress points the Office command line at this instance when
+// the relay is enabled. The address that the backend supplies is not reachable
+// from a remote container.
+func (c *InstanceConfig) WithOfficeRelayAddress(env []string) []string {
+	if !c.OfficeAPIRelay {
+		return env
+	}
+	prefix := officerelay.APIURLEnv + "="
+	next := make([]string, 0, len(env)+1)
+	for _, entry := range env {
+		if !strings.HasPrefix(entry, prefix) {
+			next = append(next, entry)
+		}
+	}
+	return append(next, prefix+officerelay.AgentAPIURL(c.Port))
 }
 
 // applyOverrides applies non-zero fields from overrides to cfg.
@@ -857,6 +879,7 @@ func applyOverrides(cfg *InstanceConfig, overrides *InstanceOverrides) {
 	}
 	cfg.ScopedMCPRoutes = overrides.ScopedMCPRoutes
 	cfg.ScopedInstanceAuth = overrides.ScopedInstanceAuth
+	cfg.OfficeAPIRelay = overrides.OfficeAPIRelay
 	if overrides.Protocol != "" {
 		cfg.Protocol = overrides.Protocol
 	}
@@ -1009,6 +1032,7 @@ type InstanceOverrides struct {
 	InstanceID                   string
 	ScopedMCPRoutes              bool
 	ScopedInstanceAuth           bool
+	OfficeAPIRelay               bool
 	Protocol                     agent.Protocol
 	AgentCommand                 string
 	WorkDir                      string

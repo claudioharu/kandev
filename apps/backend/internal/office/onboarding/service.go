@@ -122,6 +122,7 @@ const runReasonTaskAssigned = "task_assigned"
 
 // OnboardingService provides onboarding state, completion, and FS import logic.
 type OnboardingService struct {
+	executorProfiles shared.ExecutorProfileValidator
 	repo             Repository
 	cfgLoader        *configloader.ConfigLoader
 	cfgWriter        *configloader.FileWriter
@@ -140,6 +141,11 @@ type OnboardingService struct {
 	// onboarding task's initial wake can be gated to steps that auto-start
 	// an agent. Optional — nil fails open (see shared.IsAssignmentWakeEligible).
 	workflowStepGetter shared.AssignmentStepGetter
+}
+
+// SetExecutorProfileValidator wires the check for selected executor profiles.
+func (s *OnboardingService) SetExecutorProfileValidator(validator shared.ExecutorProfileValidator) {
+	s.executorProfiles = validator
 }
 
 // SetWorkflowStepGetter wires the workflow step lookup used to gate the
@@ -209,6 +215,7 @@ type CompleteRequest struct {
 	AgentProfileID     string
 	TierProfiles       TierProfileIDs
 	ExecutorPreference string
+	ExecutorProfileID  string
 	TaskTitle          string
 	TaskDescription    string
 	// DefaultTier is the workspace routing default tier captured by the
@@ -297,6 +304,13 @@ func (s *OnboardingService) CompleteOnboarding(ctx context.Context, req Complete
 	if err := s.validateDynamicOnboardingSource(ctx, req.AgentProfileID); err != nil {
 		return nil, err
 	}
+	execPref, err := shared.EncodeExecutorPreference(req.ExecutorPreference, req.ExecutorProfileID)
+	if err != nil {
+		return nil, fmt.Errorf("encode executor preference: %w", err)
+	}
+	if err := shared.ValidateExecutorPreference(ctx, s.executorProfiles, execPref); err != nil {
+		return nil, err
+	}
 
 	if err := s.createOnboardingWorkspace(ctx, req.WorkspaceName, req.TaskPrefix); err != nil {
 		return nil, fmt.Errorf("create workspace: %w", err)
@@ -312,7 +326,7 @@ func (s *OnboardingService) CompleteOnboarding(ctx context.Context, req Complete
 	// office tasks land on the templated workflow by default. Idempotent.
 	s.ensureBuiltinWorkflows(ctx, wsID)
 
-	agentID, err := s.createOnboardingAgent(ctx, wsID, req)
+	agentID, err := s.createOnboardingAgent(ctx, wsID, req, execPref)
 	if err != nil {
 		return nil, fmt.Errorf("create CEO agent: %w", err)
 	}
@@ -568,11 +582,9 @@ func (s *OnboardingService) resolveKanbanWorkspaceID(ctx context.Context, name s
 	return name, nil
 }
 
-func (s *OnboardingService) createOnboardingAgent(ctx context.Context, wsID string, req CompleteRequest) (string, error) {
-	execPref := "{}"
-	if req.ExecutorPreference != "" {
-		execPref = fmt.Sprintf(`{"type":%q}`, req.ExecutorPreference)
-	}
+func (s *OnboardingService) createOnboardingAgent(
+	ctx context.Context, wsID string, req CompleteRequest, execPref string,
+) (string, error) {
 	// The office agent gets a fresh row in agent_profiles. When the user
 	// picked an existing CLI profile, retain only its parent agent_id because
 	// agent_profiles still has that legacy FK. Launch-affecting fields come

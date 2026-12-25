@@ -3551,7 +3551,7 @@ func (m *Manager) configureLocked(
 	if err != nil {
 		return fmt.Errorf("compose configured agent environment: %w", err)
 	}
-	mergedEnv = isolateConfiguredAgentGitPolicy(mergedEnv, m.cfg)
+	mergedEnv = m.cfg.WithOfficeRelayAddress(isolateConfiguredAgentGitPolicy(mergedEnv, m.cfg))
 	// Delivery evidence is validated before any accepted state changes. An
 	// invalid explicit record fails configuration instead of replacing it.
 	acceptedDelivery, err := m.acceptProjectMCPDelivery(delivery)

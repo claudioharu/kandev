@@ -104,7 +104,7 @@ func (s *Server) instanceAuth(staticToken string, exemptPaths ...string) gin.Han
 	}
 
 	return func(c *gin.Context) {
-		if exempt[c.Request.URL.Path] || c.FullPath() == providerRoute || c.FullPath() == providerRoute+"/*packagePath" {
+		if exempt[c.Request.URL.Path] || c.FullPath() == officeRelayRoute || c.FullPath() == providerRoute || c.FullPath() == providerRoute+"/*packagePath" {
 			c.Next()
 			return
 		}

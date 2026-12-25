@@ -23,9 +23,11 @@ func (d *Deployer) deliver(_ context.Context, manifest *Manifest, executorType, 
 		return d.deliverSprites(manifest)
 	case "k8s":
 		return d.deliverKubernetes(manifest)
+	case "remote_docker":
+		return d.deliverRemote(manifest, ContainerInstructionsDir(manifest.WorkspaceSlug, manifest.AgentID), executorType)
 	case "ssh":
 		return d.deliverSSH(manifest)
-	case "", "local", "local_pc", "worktree", "local_docker", "remote_docker", "mock_remote":
+	case "", "local", "local_pc", "worktree", "local_docker", "mock_remote":
 		// local_pc and local_docker share the same delivery: the
 		// worktree IS the agent's CWD inside the executor (Docker
 		// bind-mounts it; local_pc runs the agent in it directly), so
@@ -61,7 +63,7 @@ func (d *Deployer) deliverLocal(manifest *Manifest, worktreePath string) DeployR
 // deliverSprites serialises the manifest into launch metadata for upload by
 // the remote executor. It never writes remote runtime files on the host.
 func (d *Deployer) deliverSprites(manifest *Manifest) DeployResult {
-	dir := spritesInstructionsDir(manifest.WorkspaceSlug, manifest.AgentID)
+	dir := ContainerInstructionsDir(manifest.WorkspaceSlug, manifest.AgentID)
 	return d.deliverRemote(manifest, dir, "sprites")
 }
 

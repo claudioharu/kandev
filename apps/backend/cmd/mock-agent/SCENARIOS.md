@@ -13,6 +13,10 @@ The background and async-subagent aliases exercise foreground-yield and detached
 sessions are offered that tool, so start the backend with `KANDEV_MOCK_PROVIDERS=claude-acp` and run the task
 on a `claude-acp` profile whose model is `mock-fast`. `apps/web/e2e/helpers/posted-context.ts` shows the setup.
 
+Office assembles its own prompts, so select a scenario there with a separate `e2e:office_scenario(<name>)` line.
+`office-runtime` reads a delivered Kandev skill and runs `$KANDEV_CLI`. It comments on the run's task, or writes
+the `office-runtime` agent memory when the run has no task. The report names the host that ran the command.
+
 ## Errors and recovery fixtures
 
 A registered scenario emits updates; it cannot fail the prompt. To return a real JSON-RPC error,

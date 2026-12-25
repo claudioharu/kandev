@@ -25,6 +25,10 @@ import { SETUP_WIZARD_STEP_COUNT, SETUP_WIZARD_STEPS } from "./setup-wizard-step
 import type { AgentProfileOption } from "@/lib/state/slices/settings/types";
 import type { Tier } from "@/lib/state/slices/office/types";
 import { useTranslation } from "react-i18next";
+import {
+  buildExecutorPreference,
+  isExecutorSelectionComplete,
+} from "@/components/office/office-executor-options";
 
 export { DEFAULT_ONBOARDING_TASK_DESCRIPTION, DEFAULT_ONBOARDING_TASK_TITLE };
 
@@ -54,6 +58,7 @@ type WizardData = {
   agentProfileId: string;
   tierProfileIds: Partial<Record<Tier, string>>;
   executorPreference: string;
+  executorProfileId: string;
   defaultTier?: Tier;
   taskTitle: string;
   taskDescription: string;
@@ -77,13 +82,14 @@ export function getInitialData(
     agentProfileId: defaultAgentProfileId ?? "",
     tierProfileIds: initialTierProfileIds,
     executorPreference: "local_pc",
+    executorProfileId: "",
     defaultTier: "frontier",
     taskTitle: DEFAULT_ONBOARDING_TASK_TITLE,
     taskDescription: DEFAULT_ONBOARDING_TASK_DESCRIPTION,
   };
 }
 
-function computeCanAdvance(step: number, data: WizardData): boolean {
+export function computeCanAdvance(step: number, data: WizardData): boolean {
   if (step === SETUP_WIZARD_STEPS.WORKSPACE) return data.workspaceName.trim() !== "";
   if (step === SETUP_WIZARD_STEPS.TIER_PROFILES)
     return (
@@ -92,7 +98,14 @@ function computeCanAdvance(step: number, data: WizardData): boolean {
       Boolean(data.tierProfileIds.economy)
     );
   if (step === SETUP_WIZARD_STEPS.AGENT)
-    return data.agentName.trim() !== "" && data.agentProfileId !== "";
+    return (
+      data.agentName.trim() !== "" &&
+      data.agentProfileId !== "" &&
+      isExecutorSelectionComplete({
+        type: data.executorPreference,
+        profileId: data.executorProfileId,
+      })
+    );
   return true;
 }
 
@@ -103,6 +116,10 @@ function dotColor(index: number, current: number): string {
 }
 
 export async function submitOnboarding(data: WizardData) {
+  const executor = buildExecutorPreference({
+    type: data.executorPreference || "local_pc",
+    profileId: data.executorProfileId,
+  });
   const result = await completeOnboarding({
     workspaceName: data.workspaceName.trim() || "default",
     taskPrefix: data.taskPrefix.trim() || "KAN",
@@ -113,7 +130,8 @@ export async function submitOnboarding(data: WizardData) {
       balanced: data.tierProfileIds.balanced,
       economy: data.tierProfileIds.economy,
     },
-    executorPreference: data.executorPreference || "local_pc",
+    executorPreference: executor?.type ?? "local_pc",
+    executorProfileId: executor?.executor_profile_id,
     taskTitle: data.taskTitle.trim() || undefined,
     taskDescription: data.taskDescription.trim() || undefined,
     default_tier: data.defaultTier,
@@ -157,6 +175,7 @@ function WizardStepContent({
         agentName={data.agentName}
         agentProfileId={data.agentProfileId}
         executorPreference={data.executorPreference}
+        executorProfileId={data.executorProfileId}
         defaultTier={data.defaultTier}
         agentProfiles={agentProfiles}
         onChange={patch}
@@ -179,6 +198,7 @@ function WizardStepContent({
       agentName={data.agentName}
       agentProfileLabel={agentProfiles.find((p) => p.id === data.agentProfileId)?.label || ""}
       executorPreference={data.executorPreference}
+      executorProfileId={data.executorProfileId}
       taskTitle={data.taskTitle}
     />
   );

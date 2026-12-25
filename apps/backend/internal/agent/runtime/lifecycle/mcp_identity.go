@@ -9,6 +9,7 @@ import (
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/kandev/kandev/internal/common/officerelay"
 	mcporigin "github.com/kandev/kandev/internal/mcp/origin"
 	mcpprofile "github.com/kandev/kandev/internal/mcp/profile"
 	mcpscope "github.com/kandev/kandev/internal/mcp/scope"
@@ -29,6 +30,10 @@ type MCPIdentityScoper func(ctx context.Context, taskID string) (context.Context
 // automation self/workspace boundaries are required even on single-user
 // installations.
 type MCPPrincipalScoper func(ctx context.Context, taskID, sessionID string) (context.Context, error)
+
+// OfficeAPIRelay performs one Office API call for the agent that owns the
+// execution. The agent identity comes from the execution, never from the request.
+type OfficeAPIRelay func(ctx context.Context, agentProfileID string, req officerelay.Request) (officerelay.Response, error)
 
 // taskScopedMCPHandler scopes every MCP request on one agent stream to the
 // owner of that stream's task.
@@ -80,6 +85,9 @@ func (h *currentMCPHandler) Dispatch(ctx context.Context, msg *ws.Message) (*ws.
 			return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeUnknownAction, "tool is not available in this execution", nil)
 		}
 	}
+	if msg.Action == officerelay.Action {
+		return h.relayOfficeAPI(ctx, msg)
+	}
 	inner, scope, principal := h.streamManager.mcpDispatchState()
 	if inner == nil {
 		return nil, errMCPHandlerUnavailable
@@ -101,6 +109,28 @@ func (h *currentMCPHandler) Dispatch(ctx context.Context, msg *ws.Message) (*ws.
 		coordinatorPolicyRequired: h.coordinatorPolicyRequired,
 		logger:                    h.streamManager.logger,
 	}).Dispatch(ctx, msg)
+}
+
+// relayOfficeAPI keeps relay requests off the shared dispatcher, which browser
+// clients can also reach.
+func (h *currentMCPHandler) relayOfficeAPI(ctx context.Context, msg *ws.Message) (*ws.Message, error) {
+	h.streamManager.mcpMu.RLock()
+	relay := h.streamManager.officeAPIRelay
+	h.streamManager.mcpMu.RUnlock()
+	if relay == nil {
+		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeUnknownAction, "office API relay is not available", nil)
+	}
+	var req officerelay.Request
+	if err := msg.ParsePayload(&req); err != nil {
+		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeBadRequest, "invalid office API relay request", nil)
+	}
+	resp, err := relay(ctx, h.execution.officeProfileID(), req)
+	if err != nil {
+		h.streamManager.logger.Warn("office API relay request failed",
+			zap.String("execution_id", h.executionID), zap.Error(err))
+		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, "office API relay request failed", nil)
+	}
+	return ws.NewResponse(msg.ID, msg.Action, resp)
 }
 
 func (h *taskScopedMCPHandler) Dispatch(ctx context.Context, msg *ws.Message) (*ws.Message, error) {
@@ -204,6 +234,12 @@ func (sm *StreamManager) setMCPHandler(handler agentctl.MCPHandler) {
 	sm.mcpMu.Lock()
 	defer sm.mcpMu.Unlock()
 	sm.mcpHandler = handler
+}
+
+func (sm *StreamManager) setOfficeAPIRelay(relay OfficeAPIRelay) {
+	sm.mcpMu.Lock()
+	defer sm.mcpMu.Unlock()
+	sm.officeAPIRelay = relay
 }
 
 func (sm *StreamManager) setMCPIdentityScoper(scoper MCPIdentityScoper) {

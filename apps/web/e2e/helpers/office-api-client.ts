@@ -74,6 +74,12 @@ export class OfficeApiClient {
     return this.request("GET", `/workspaces/${wsId}/agents`);
   }
 
+  async listAgentMemory(
+    agentId: string,
+  ): Promise<{ memory: Array<{ key: string; content: string }> | null }> {
+    return this.request("GET", `/agents/${agentId}/memory`);
+  }
+
   async createAgent(
     wsId: string,
     data: {

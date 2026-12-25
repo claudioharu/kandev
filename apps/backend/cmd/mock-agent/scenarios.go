@@ -26,6 +26,7 @@ var scenarioRegistry = map[string]func(e *emitter){
 	"simple-message":                       scenarioSimpleMessage,
 	"read-and-edit":                        scenarioReadAndEdit,
 	"permission-flow":                      scenarioPermissionFlow,
+	"office-runtime":                       scenarioOfficeRuntime,
 	toolKeyError:                           scenarioError,
 	"subagent":                             scenarioSubagent,
 	"late-subagent":                        scenarioLateSubagent,

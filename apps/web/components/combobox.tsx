@@ -422,6 +422,12 @@ function ComboboxPopup({
   );
 }
 
+// Arrow keys act on the focused list, so a list without a search field takes
+// focus itself. Scrolling is prevented because the popup is not positioned yet.
+function focusListOnMount(list: HTMLElement | null) {
+  list?.focus({ preventScroll: true });
+}
+
 function ComboboxPanel({
   drawerTitle,
   value,
@@ -465,7 +471,8 @@ function ComboboxPanel({
 }) {
   return (
     <Command
-      className={drawerTitle ? "min-h-0" : undefined}
+      ref={showSearch ? undefined : focusListOnMount}
+      className={cn("outline-none", drawerTitle && "min-h-0")}
       value={highlighted}
       onValueChange={setHighlighted}
       filter={filter}

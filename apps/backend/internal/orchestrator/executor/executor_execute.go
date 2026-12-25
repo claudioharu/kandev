@@ -3374,16 +3374,9 @@ func (e *Executor) buildLaunchAgentRequest(ctx context.Context, task *v1.Task, s
 	if err := e.admitRetainedPreparedSelection(ctx, task, session, retainedType); err != nil {
 		return nil, executorConfig{}, err
 	}
-	req.ExecutorType = execConfig.ExecutorType
-	req.ExecutorProfileConfig = execConfig.ProfileConfig
-	req.ExecutorProfileResolved = execConfig.ProfileResolved
-	req.ExecutorProfileEnvVars = append([]models.ProfileEnvVar(nil), execConfig.ProfileEnvVars...)
-	req.AgentAuthMode = execConfig.AgentAuthMode
-	req.AgentAuthModeExplicit = execConfig.AgentAuthModeExplicit
+	applyExecutorConfigToLaunch(req, execConfig)
 	if execConfig.ExecutorID != "" {
 		metadata = execConfig.Metadata
-		req.ExecutorConfig = execConfig.ExecutorCfg
-		req.SetupScript = execConfig.SetupScript
 	}
 	prepareExecutorTransition(req, existingEnv)
 	// A task environment is reusable only by the executor type that owns it.

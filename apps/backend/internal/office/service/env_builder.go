@@ -41,7 +41,7 @@ func (si *SchedulerIntegration) buildEnvVars(
 // host binary path does not apply. Each value is the executor-visible path.
 func (si *SchedulerIntegration) injectKandevCLI(env map[string]string, executorType string) {
 	switch executorType {
-	case "local_docker", "sprites":
+	case "local_docker", "remote_docker", "sprites":
 		env["KANDEV_CLI"] = "/usr/local/bin/agentctl"
 	case "k8s":
 		env["KANDEV_CLI"] = "/opt/kandev/agentctl"

@@ -237,6 +237,33 @@ func TestDeploy_Sprites_RewritesSiblingRefsInManifest(t *testing.T) {
 	}
 }
 
+// @covers AC-OFFICE-REMOTE-DOCKER-002.4
+func TestDeploy_RemoteDocker_DeliversManifestWithoutHostFiles(t *testing.T) {
+	base, worktree := t.TempDir(), t.TempDir()
+	reader := &fakeSkillReader{skills: map[string]*skill.Skill{
+		"sk-foo": {Slug: "sk-foo", Content: "# foo", SourceType: "inline"},
+	}}
+	res, err := newDeployer(t, base, reader, &fakeInstructionLister{}).Deploy(context.Background(), skill.Request{
+		Profile:       &settingsmodels.AgentProfile{ID: "p1", AgentID: "claude-acp", SkillIDs: `["sk-foo"]`},
+		ExecutorType:  "remote_docker",
+		WorkspacePath: worktree,
+	})
+	if err != nil {
+		t.Fatalf("Deploy: %v", err)
+	}
+	if !strings.HasPrefix(res.InstructionsDir, "/root/.kandev/runtime/") || !strings.HasSuffix(res.InstructionsDir, "/instructions/p1") {
+		t.Errorf("InstructionsDir = %q, want a container path", res.InstructionsDir)
+	}
+	if raw, _ := res.Metadata[skill.MetadataKeySkillManifestJSON].(string); !strings.Contains(raw, "sk-foo") {
+		t.Errorf("manifest metadata lacks the skill: %q", raw)
+	}
+	for _, dir := range []string{base, worktree} {
+		if entries, _ := os.ReadDir(dir); len(entries) != 0 {
+			t.Errorf("remote delivery wrote to the backend host: %v", entries)
+		}
+	}
+}
+
 // TestDeploy_Docker_WritesSkillsToWorktree verifies the Docker strategy
 // writes skills directly into the bind-mounted worktree (no separate
 // runtime-dir bind-mount) and emits no kandev_runtime_dir metadata.

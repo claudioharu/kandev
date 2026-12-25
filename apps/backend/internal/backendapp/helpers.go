@@ -3104,6 +3104,10 @@ func registerMCPAndDebugRoutes(
 
 	p.lifecycleMgr.SetMCPHandler(p.gateway.Dispatcher)
 	p.log.Debug("MCP handler configured for agent lifecycle manager")
+	if p.services.OfficeSvcs != nil && p.services.OfficeSvcs.Agents != nil {
+		relay := newOfficeAPIRelay(fmt.Sprintf("http://localhost:%d", p.httpPort), p.services.OfficeSvcs.Agents)
+		p.lifecycleMgr.SetOfficeAPIRelay(relay.RelayOfficeAPI)
+	}
 
 	// In-session MCP calls reach this same dispatcher over the agent's own WS
 	// stream, which carries no credential. Always attach the server-derived

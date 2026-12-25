@@ -430,6 +430,7 @@ func (m *Manager) buildInstanceOverrides(id string, req *CreateRequest, agentCmd
 		InstanceID:                   id,
 		ScopedMCPRoutes:              req.ScopedMCPRoutes,
 		ScopedInstanceAuth:           req.ScopedInstanceAuth,
+		OfficeAPIRelay:               req.OfficeAPIRelay,
 		Protocol:                     agent.Protocol(req.Protocol),
 		AgentCommand:                 agentCmd,
 		WorkDir:                      req.WorkspacePath,

@@ -6,6 +6,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/kandev/kandev/internal/office/shared"
 	taskservice "github.com/kandev/kandev/internal/task/service"
 
 	"go.uber.org/zap"
@@ -69,7 +70,7 @@ func (h *Handler) completeOnboarding(c *gin.Context) {
 	result, err := h.svc.CompleteOnboarding(c.Request.Context(), CompleteRequest(req))
 	if err != nil {
 		status := http.StatusInternalServerError
-		if errors.Is(err, taskservice.ErrTaskTitleTooLong) {
+		if errors.Is(err, taskservice.ErrTaskTitleTooLong) || errors.Is(err, shared.ErrExecutorPreferenceInvalid) {
 			status = http.StatusBadRequest
 		}
 		c.JSON(status, gin.H{"error": err.Error()})

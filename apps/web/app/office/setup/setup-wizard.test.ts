@@ -12,11 +12,13 @@ vi.mock("@/lib/api/domains/settings-api", () => ({
 import { completeOnboarding } from "@/lib/api/domains/office-api";
 import { updateUserSettings } from "@/lib/api/domains/settings-api";
 import {
+  computeCanAdvance,
   DEFAULT_ONBOARDING_TASK_DESCRIPTION,
   DEFAULT_ONBOARDING_TASK_TITLE,
   getInitialData,
   submitOnboarding,
 } from "./setup-wizard";
+import { SETUP_WIZARD_STEPS } from "./setup-wizard-steps";
 
 const mockCompleteOnboarding = vi.mocked(completeOnboarding);
 const mockUpdateUserSettings = vi.mocked(updateUserSettings);
@@ -35,6 +37,7 @@ const BASE_WIZARD_DATA = {
     economy: "profile-economy",
   },
   executorPreference: "local_pc",
+  executorProfileId: "",
   taskTitle: "",
   taskDescription: "",
 } as const;
@@ -50,6 +53,35 @@ beforeEach(() => {
 });
 
 describe("submitOnboarding", () => {
+  // @covers AC-OFFICE-REMOTE-DOCKER-001.1
+  it("sends the selected profile only for Remote Docker", async () => {
+    await submitOnboarding({
+      ...BASE_WIZARD_DATA,
+      executorPreference: "remote_docker",
+      executorProfileId: "remote-1",
+    });
+    await submitOnboarding({ ...BASE_WIZARD_DATA, executorProfileId: "remote-1" });
+
+    expect(mockCompleteOnboarding.mock.calls[0][0]).toMatchObject({
+      executorPreference: "remote_docker",
+      executorProfileId: "remote-1",
+    });
+    expect(mockCompleteOnboarding.mock.calls[1][0].executorProfileId).toBeUndefined();
+  });
+
+  // @covers AC-OFFICE-REMOTE-DOCKER-001.2
+  it("blocks the agent step until Remote Docker has a profile", () => {
+    const data = {
+      ...getInitialData(WORKSPACE_NAME, "profile-1"),
+      executorPreference: "remote_docker",
+    };
+
+    expect(computeCanAdvance(SETUP_WIZARD_STEPS.AGENT, data)).toBe(false);
+    expect(
+      computeCanAdvance(SETUP_WIZARD_STEPS.AGENT, { ...data, executorProfileId: "remote-1" }),
+    ).toBe(true);
+  });
+
   it("starts new workspaces with a CEO setup task brief", () => {
     const data = getInitialData(WORKSPACE_NAME, "profile-1");
 

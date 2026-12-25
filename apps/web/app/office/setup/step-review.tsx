@@ -2,7 +2,12 @@
 
 import { Badge } from "@kandev/ui/badge";
 import { Card } from "@kandev/ui/card";
-import { useAppStore } from "@/components/state-provider";
+import {
+  resolveSelectedProfile,
+  sharedRemoteDockerProfiles,
+} from "@/components/office/office-executor-options";
+import { useOfficeExecutorTypes } from "@/components/office/use-office-executor-types";
+import { useExecutorCatalogue } from "@/hooks/domains/settings/use-executor-catalogue";
 import { useTranslation } from "react-i18next";
 
 type StepReviewProps = {
@@ -11,16 +16,8 @@ type StepReviewProps = {
   agentName: string;
   agentProfileLabel: string;
   executorPreference: string;
+  executorProfileId: string;
   taskTitle: string;
-};
-
-// Fallback used only when meta has not been hydrated yet (graceful degradation).
-// Catalog keys, not copy — module scope freezes a `t()` at the boot locale. The
-// record keys are the persisted executor-type values.
-const FALLBACK_EXECUTOR_LABEL_KEYS: Record<string, string> = {
-  local_pc: "office:localStandalone",
-  local_docker: "office:localDocker",
-  sprites: "office:spritesRemoteSandbox",
 };
 
 export function StepReview({
@@ -29,16 +26,20 @@ export function StepReview({
   agentName,
   agentProfileLabel,
   executorPreference,
+  executorProfileId,
   taskTitle,
 }: StepReviewProps) {
   const { t } = useTranslation();
-  const meta = useAppStore((s) => s.office.meta);
-
-  const fallbackExecutorKey = FALLBACK_EXECUTOR_LABEL_KEYS[executorPreference];
+  const executorTypes = useOfficeExecutorTypes();
+  const { executors, loaded } = useExecutorCatalogue();
   const executorLabel =
-    meta?.executorTypes.find((e) => e.id === executorPreference)?.label ??
     // `?? executorPreference` keeps an unknown wire value visible rather than blank.
-    (fallbackExecutorKey ? t(fallbackExecutorKey) : executorPreference);
+    executorTypes.find((type) => type.id === executorPreference)?.label ?? executorPreference;
+  const profile = resolveSelectedProfile(
+    executorProfileId,
+    sharedRemoteDockerProfiles(executors),
+    loaded,
+  );
 
   return (
     <div className="space-y-6">
@@ -67,7 +68,16 @@ export function StepReview({
             <span className="text-xs text-muted-foreground ml-2">({agentProfileLabel})</span>
           )}
         </ReviewRow>
-        <ReviewRow label={t("office:executor")} value={executorLabel} />
+        <ReviewRow label={t("office:executor")} value={executorLabel}>
+          {profile.status === "available" && (
+            <span className="text-xs text-muted-foreground ml-2">({profile.name})</span>
+          )}
+          {profile.status === "unavailable" && (
+            <span className="text-xs text-destructive ml-2">
+              ({t("office:unavailableProfile")})
+            </span>
+          )}
+        </ReviewRow>
         <ReviewRow label={t("office:firstTask")} value={taskTitle || t("office:noInitialTask")} />
       </Card>
     </div>

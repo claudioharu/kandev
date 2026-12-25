@@ -89,6 +89,22 @@ If you ran Remote Docker before this change, the remote account may still hold a
 
 The connection test's **Docker daemon** step reports which of three different problems it hit, because each needs a different fix on the remote host. The SSH user cannot use the Docker socket: add that user to the `docker` group there, then test again over a new connection, since group membership applies from the next login. The host has no `docker` command: install the Docker CLI, which the SSH transport needs in addition to the daemon. The CLI ran but no daemon answered: start Docker on that host. Each failure shows the remote's own error alongside the fix.
 
+#### Use Remote Docker with Office
+
+An Office agent or project can run on a Remote Docker profile. Select **Remote Docker** as the executor, then select the profile, in any of these places:
+
+- The coordinator step of the [Office setup wizard](office-getting-started.md#4-create-the-coordinator).
+- The agent creation form and the agent's **Configuration** page.
+- The project creation form and the project's executor settings.
+
+These rules apply:
+
+- The profile must be shared: neither the profile nor its executor can have an assigned owner. **Remote Docker** stays disabled until a shared profile exists.
+- An agent's own preference takes precedence over the project's executor.
+- Agents cannot choose a Remote Docker profile. An agent that they create can inherit the creator's preference.
+- If the profile is removed or is no longer shared, the run fails and names the cause. Kandev does not run it on the Kandev host instead.
+- The remote host needs no network route to Kandev for Office commands. They use the agent connection that Kandev opens over SSH.
+
 Choose Remote Docker over a single-node Kubernetes cluster when you want a container per task on one machine and do not otherwise run Kubernetes. Kubernetes covers the same ground and adds resource limits, admission control, and scheduling, but it asks for a storage provisioner, a namespace, RBAC, and a worker image built and pushed to a registry by digest. Remote Docker keeps the Docker executor's Dockerfile-and-build loop, with no registry in the basic case.
 
 ## Docker log and temporary storage limits

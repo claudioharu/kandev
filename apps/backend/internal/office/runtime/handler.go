@@ -620,7 +620,8 @@ func isRuntimeValidationError(err error) bool {
 		errors.Is(err, ErrInvalidWakeReason) || errors.Is(err, ErrReasonTooLong) ||
 		errors.Is(err, ErrInvalidListParams) || errors.Is(err, ErrCommentBodyRequired) ||
 		errors.Is(err, ErrInvalidTaskRelations) || errors.Is(err, taskservice.ErrTaskTitleTooLong) ||
-		errors.Is(err, taskservice.ErrSubtaskDepthExceeded) {
+		errors.Is(err, taskservice.ErrSubtaskDepthExceeded) ||
+		errors.Is(err, shared.ErrExecutorPreferenceInvalid) {
 		return true
 	}
 	var decisionValidation *DecisionValidationError

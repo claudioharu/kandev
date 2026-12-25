@@ -223,6 +223,7 @@ export type AgentProfile = {
   desiredSkills?: string[];
   executorPreference?: {
     type?: string;
+    executor_profile_id?: string;
     image?: string;
     resource_limits?: Record<string, unknown>;
     environment_id?: string;

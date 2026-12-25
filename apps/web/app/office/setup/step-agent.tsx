@@ -7,8 +7,7 @@ import { Badge } from "@kandev/ui/badge";
 import { useAppStore } from "@/components/state-provider";
 import { AgentSelector } from "@/components/task-create-dialog-selectors";
 import type { AgentProfileOption } from "@/lib/state/slices/settings/types";
-import { Combobox, type ComboboxOption } from "@/components/combobox";
-import { getExecutorIcon } from "@/lib/executor-icons";
+import { OfficeExecutorField } from "@/components/office/office-executor-field";
 import { ToggleGroup, ToggleGroupItem } from "@kandev/ui/toggle-group";
 import type { Tier } from "@/lib/state/slices/office/types";
 import { seedTier } from "./seed-tier-mapping";
@@ -27,56 +26,30 @@ type StepAgentProps = {
   agentName: string;
   agentProfileId: string;
   executorPreference: string;
+  executorProfileId: string;
   defaultTier?: Tier;
   agentProfiles: AgentProfileOption[];
   onChange: (patch: {
     agentName?: string;
     agentProfileId?: string;
     executorPreference?: string;
+    executorProfileId?: string;
     defaultTier?: Tier;
   }) => void;
   onAgentProfilesChange?: (profiles: AgentProfileOption[]) => void;
 };
 
-// Fallback used only when meta has not been hydrated yet (graceful degradation).
-// Catalog keys, not copy — module scope freezes a `t()` at the boot locale. The
-// `id`s are the persisted executor-type values.
-const FALLBACK_EXECUTOR_OPTIONS = [
-  {
-    id: "local_pc",
-    labelKey: "office:localStandalone",
-    descriptionKey: "office:runOnHostMachine",
-  },
-  {
-    id: "local_docker",
-    labelKey: "office:localDocker",
-    descriptionKey: "office:runInALocalDockerContainer",
-  },
-  {
-    id: "sprites",
-    labelKey: "office:spritesRemoteSandbox",
-    descriptionKey: "office:runInASpritesCloudEnvironment",
-  },
-];
-
 export function StepAgent({
   agentName,
   agentProfileId,
   executorPreference,
+  executorProfileId,
   defaultTier,
   agentProfiles,
   onChange,
   onAgentProfilesChange,
 }: StepAgentProps) {
   const { t } = useTranslation();
-  const meta = useAppStore((s) => s.office.meta);
-  const executorOptions =
-    meta?.executorTypes ??
-    FALLBACK_EXECUTOR_OPTIONS.map((o) => ({
-      id: o.id,
-      label: t(o.labelKey),
-      description: t(o.descriptionKey),
-    }));
   const settingsAgents = useAppStore((s) => s.settingsAgents.items);
   const setAgentProfiles = useAppStore((s) => s.setAgentProfiles);
 
@@ -126,10 +99,16 @@ export function StepAgent({
             />
           )}
         </div>
-        <ExecutorSelector
-          value={executorPreference}
-          options={executorOptions}
-          onChange={(v) => onChange({ executorPreference: v })}
+        <OfficeExecutorField
+          label={t("office:executorPreference")}
+          selection={{ type: executorPreference, profileId: executorProfileId }}
+          startupOnly
+          onChange={(selection) =>
+            onChange({
+              executorPreference: selection.type,
+              executorProfileId: selection.profileId,
+            })
+          }
         />
         <TierIndicator
           selectedProfile={selectedProfile}
@@ -273,65 +252,6 @@ function ProfilePickerHint({
         <p>{t("office:picksTheCliClientModelMode")}</p>
       )}
       <CreateProfileButton hasProfiles={hasProfiles} onCreateClick={onCreateClick} />
-    </div>
-  );
-}
-
-// Maps onboarding executor-preference IDs to the icon catalog keys in
-// `lib/executor-icons.ts` (which uses runtime executor type names).
-const EXECUTOR_ICON_TYPE: Record<string, string> = {
-  local_pc: "local",
-  local_docker: "local_docker",
-  remote_docker: "remote_docker",
-  sprites: "sprites",
-};
-
-function ExecutorSelector({
-  value,
-  options,
-  onChange,
-}: {
-  value: string;
-  options: { id: string; label: string; description: string }[];
-  onChange: (v: string) => void;
-}) {
-  const { t } = useTranslation();
-  const current = value || "local_pc";
-  const selected = options.find((o) => o.id === current);
-  const comboOptions: ComboboxOption[] = options.map((opt) => {
-    const Icon = getExecutorIcon(EXECUTOR_ICON_TYPE[opt.id] ?? "local");
-    const disabled = opt.id !== "local_pc";
-    return {
-      value: opt.id,
-      label: opt.label,
-      description: opt.description,
-      disabled,
-      disabledReason: disabled ? t("office:comingSoonOnlyLocalIsSupported") : undefined,
-      renderLabel: () => (
-        <span className="flex min-w-0 flex-1 items-center gap-2">
-          <Icon className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-          <span className="truncate">{opt.label}</span>
-        </span>
-      ),
-    };
-  });
-  return (
-    <div>
-      <Label>{t("office:executorPreference")}</Label>
-      <Combobox
-        options={comboOptions}
-        value={current}
-        onValueChange={onChange}
-        placeholder={t("office:selectExecutor")}
-        showSearch={false}
-        triggerClassName={controlSizingClassName(
-          "standard",
-          "mt-1 border border-input rounded-md px-3",
-        )}
-      />
-      {selected ? (
-        <p className="text-xs text-muted-foreground mt-1">{selected.description}</p>
-      ) : null}
     </div>
   );
 }
